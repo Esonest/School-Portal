@@ -25,6 +25,8 @@
 
     window.addEventListener('techcenter:notification', function (event) {
         const data = event.detail;
+        console.log('[TECHCENTER PUSH] Event received:', data);
+alert('[TECHCENTER PUSH] Event reached the webpage');
 
         if (!data || typeof data !== 'object') return;
 
