@@ -31,12 +31,17 @@ function saveGuestNotification(data) {
 
         if (!message && !title) return;
 
-        if (data.id && items.some(item => item.sourceId === String(data.id))) {
-            return;
-        }
+        const sourceId = data.id || data.notification_id || '';
+
+if (
+    sourceId &&
+    items.some(item => item.sourceId === String(sourceId))
+) {
+    return;
+}
 
         items.unshift({
-            sourceId: data.id ? String(data.id) : '',
+            sourceId: sourceId ? String(sourceId) : '',
             title: title,
             message: message,
             date: data.date || data.timestamp || new Date().toISOString(),
@@ -292,8 +297,8 @@ const STORAGE_KEY = (currentSchool && currentRole && currentUserId)
     }
 
     function migrateGuestNotifications() {
-    // Only migrate after a user has logged in.
-    if (!currentSchool || !currentRole) return;
+    // Migrate only after a specific user has logged in.
+    if (!currentSchool || !currentRole || !currentUserId) return;
 
     try {
         const guestItems = JSON.parse(
@@ -307,15 +312,26 @@ const STORAGE_KEY = (currentSchool && currentRole && currentUserId)
         guestItems.forEach(function (guestItem) {
             const duplicate = currentItems.some(function (item) {
                 return (
-                    (guestItem.sourceId &&
-                     item.sourceId === guestItem.sourceId) ||
-                    item.id === guestItem.id
+                    guestItem.sourceId &&
+                    item.sourceId === guestItem.sourceId
                 );
             });
 
-            if (!duplicate) {
-                currentItems.push(guestItem);
-            }
+            if (duplicate) return;
+
+            currentItems.push({
+                id: guestItem.id ||
+                    'tc_migrated_' + Date.now() + '_' +
+                    Math.random().toString(36).slice(2, 8),
+
+                sourceId: guestItem.sourceId || '',
+                title: guestItem.title || 'TECHCENTER Announcement',
+                message: guestItem.message || '',
+                date: guestItem.date || new Date().toISOString(),
+                type: guestItem.type || 'announcement',
+                url: guestItem.url || '',
+                read: !!guestItem.read
+            });
         });
 
         currentItems.sort(function (a, b) {
@@ -368,24 +384,25 @@ const STORAGE_KEY = (currentSchool && currentRole && currentUserId)
     const items = loadNotifications();
 
     // Prevent duplicate notifications.
-    if (data.id) {
+    const sourceId = data.id || data.notification_id || '';
 
-        const existing = items.find(function (item) {
-            return item.sourceId === String(data.id);
-        });
+if (sourceId) {
+    const existing = items.find(function (item) {
+        return item.sourceId === String(sourceId);
+    });
 
-        if (existing) {
-            updateNotificationCount();
-            return existing;
-        }
+    if (existing) {
+        updateNotificationCount();
+        return existing;
     }
+}
 
     const notification = {
 
         id: 'tc_' + Date.now() + '_' +
             Math.random().toString(36).slice(2, 9),
 
-        sourceId: data.id ? String(data.id) : '',
+        sourceId: sourceId ? String(sourceId) : '',
 
         title: title,
 
@@ -418,25 +435,8 @@ const STORAGE_KEY = (currentSchool && currentRole && currentUserId)
 // Allow the early notification receiver to save directly to the inbox.
 inboxAddNotification = addNotification;
 
-// Process notifications received before the inbox was ready.
-// Save them and display their popup.
-pendingInboxNotifications
-    .splice(0)
-    .forEach(handleTechcenterNotification);
-
-// Transfer notifications received while the user was logged out.
-try {
-    const guestItems = JSON.parse(
-        localStorage.getItem(GUEST_NOTIFICATION_KEY) || '[]'
-    );
-
-    guestItems.reverse().forEach(addNotification);
-
-    localStorage.removeItem(GUEST_NOTIFICATION_KEY);
-
-} catch (error) {
-    console.error('Could not migrate guest notifications:', error);
-}
+// Transfer guest notifications into the logged-in user's inbox.
+migrateGuestNotifications();
 
 
     function formatNotificationDate(value) {
@@ -657,6 +657,7 @@ if (pushPopupClose) {
 
 
 // CLICKING THE POPUP OPENS THE SAVED MESSAGE.
+
 if (pushPopup) {
 
     pushPopup.addEventListener('click', function (event) {
@@ -670,19 +671,23 @@ if (pushPopup) {
 
         if (!notificationId) return;
 
-        // The user is logged in and the inbox exists.
-        if (overlay && list && detail) {
+        const items = loadNotifications();
 
-            closePushNotification();
+        const notification = items.find(
+            item => item.id === notificationId
+        );
+
+        if (!notification) return;
+
+        // Close the announcement popup.
+        closePushNotification();
+
+        // Open the announcement inside TECHCENTER.
+        if (overlay && list && detail) {
 
             openInbox();
 
             openNotification(notificationId);
-
-        } else {
-
-            // Before login, keep the complete message visible.
-            pushPopupMessage.style.whiteSpace = 'pre-wrap';
 
         }
 
@@ -691,6 +696,7 @@ if (pushPopup) {
 }
 
 
+
 // ==========================================
 // CENTRAL TECHCENTER NOTIFICATION RECEIVER
 // ==========================================
@@ -698,41 +704,53 @@ if (pushPopup) {
 // ==========================================
 // CENTRAL TECHCENTER NOTIFICATION RECEIVER
 // ==========================================
+
 
 function handleTechcenterNotification(data) {
 
     if (!data || typeof data !== 'object') return;
 
     const notification = {
-
         ...data,
+
+        id: data.id || data.notification_id || '',
 
         title:
             data.title ||
             data.subject ||
             'TECHCENTER Announcement',
 
-        message:
-            data.message ||
-            data.body ||
-            data.text ||
-            '',
+        message: String(
+    data.message ||
+    data.body ||
+    data.text ||
+    ''
+),
 
-        type: data.type || 'announcement'
+        date:
+            data.date ||
+            data.timestamp ||
+            new Date().toISOString(),
 
+        type: data.type || 'announcement',
+
+        url: data.url || ''
     };
 
-    if (!notification.message) {
-        console.warn('Received notification without a message.');
+    if (!notification.message.trim()) {
+        console.warn('TECHCENTER: Empty notification received.');
         return;
     }
 
-    // Save notification and retrieve its permanent local ID.
+    // Save to the logged-in user's Alerts inbox.
     const savedNotification = addNotification(notification);
 
     if (!savedNotification) return;
 
-    // Display the complete announcement.
+    // Refresh the unread count.
+    updateNotificationCount();
+
+    // Display the full announcement inside TECHCENTER.
     showPushNotification(
         notification,
         savedNotification.id
@@ -742,31 +760,24 @@ function handleTechcenterNotification(data) {
 
 
 
+
 // ==========================================
 // REGISTER CENTRAL NOTIFICATION HANDLER
 // ==========================================
 
 window.__tcHandleNotification = handleTechcenterNotification;
 
-// Process notifications that arrived before
-// android-tools.js registered its early receiver.
-try {
-    const pending = JSON.parse(
-        localStorage.getItem(PENDING_PUSH_KEY) || '[]'
-    );
+// ==========================================
+// PROCESS ANDROID NOTIFICATIONS RECEIVED EARLY
+// ==========================================
 
-    if (Array.isArray(pending) && pending.length) {
-        pending.forEach(receiveTechcenterNotification);
-    }
+pendingInboxNotifications
+    .splice(0)
+    .forEach(function (notification) {
+        handleTechcenterNotification(notification);
+    });
 
-    localStorage.removeItem(PENDING_PUSH_KEY);
 
-} catch (error) {
-    console.error(
-        'TECHCENTER: Could not process pending notifications:',
-        error
-    );
-}
 
     /* ======================================
        SAVE DJANGO FLASH MESSAGES

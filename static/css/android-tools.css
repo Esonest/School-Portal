@@ -999,3 +999,294 @@ html.techcenter-android-app.tc-dark .tc-push-popup-card small {
     color: #cbd5e1;
 
 }
+
+
+/* ==========================================
+   TECHCENTER ANDROID ALERTS - RESPONSIVE
+========================================== */
+
+html.techcenter-android-app #android-notification-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 2147483000;
+    box-sizing: border-box;
+    padding: max(10px, env(safe-area-inset-top))
+             10px
+             max(10px, env(safe-area-inset-bottom));
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+/* Notification modal */
+html.techcenter-android-app
+#android-notification-overlay > div {
+    width: 100%;
+    max-width: 520px;
+    max-height: 100%;
+    min-height: 0;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+/* Scrollable notification list */
+html.techcenter-android-app
+#android-notification-list {
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: min(65dvh, 550px);
+    overflow-y: auto;
+    overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+}
+
+/* Individual alerts */
+html.techcenter-android-app
+.android-notification-item {
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    overflow-wrap: anywhere;
+}
+
+/* Full announcement detail */
+html.techcenter-android-app
+#android-notification-detail {
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: 75dvh;
+    overflow-y: auto;
+    overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+}
+
+/* Full announcement text */
+html.techcenter-android-app
+#android-detail-message {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+}
+
+/* In-app Android announcement popup */
+html.techcenter-android-app #tc-push-popup {
+    box-sizing: border-box;
+    width: calc(100% - 20px);
+    max-width: 520px;
+    max-height: calc(100dvh - 30px);
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+}
+
+/* Long announcement messages */
+html.techcenter-android-app
+#tc-push-popup-message {
+    max-height: 55dvh;
+    overflow-y: auto;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
+/* Smaller Android screens */
+@media (max-width: 480px) {
+    html.techcenter-android-app
+    #android-notification-overlay {
+        padding: 8px;
+    }
+
+    html.techcenter-android-app
+    #android-notification-overlay > div {
+        width: 100%;
+        max-height: 100%;
+        border-radius: 12px;
+    }
+
+    html.techcenter-android-app
+    #android-notification-list {
+        max-height: 60dvh;
+    }
+
+    html.techcenter-android-app
+    #android-notification-detail {
+        max-height: 75dvh;
+    }
+}
+
+/* Very short Android screens */
+@media (max-height: 550px) {
+    html.techcenter-android-app
+    #android-notification-overlay {
+        align-items: flex-start;
+    }
+
+    html.techcenter-android-app
+    #android-notification-list {
+        max-height: 48dvh;
+    }
+
+    html.techcenter-android-app
+    #android-notification-detail {
+        max-height: 65dvh;
+    }
+}
+
+
+
+/* ==========================================
+   FINAL ANDROID NOTIFICATION LAYOUT FIX
+   MODAL FIT + INDEPENDENT SCROLLING
+========================================== */
+
+/* Keep hidden notification sections genuinely hidden.
+   Important because the notification list uses display:flex. */
+html.techcenter-android-app #android-notification-list[hidden],
+html.techcenter-android-app #android-notification-empty[hidden],
+html.techcenter-android-app #android-notification-detail[hidden],
+html.techcenter-android-app #android-notification-overlay[hidden] {
+    display: none !important;
+}
+
+/* Full-screen notification backdrop */
+html.techcenter-android-app #android-notification-overlay:not([hidden]) {
+    display: flex !important;
+    position: fixed !important;
+    inset: 0 !important;
+    z-index: 2147483000 !important;
+    padding:
+        max(8px, env(safe-area-inset-top))
+        8px
+        max(8px, env(safe-area-inset-bottom)) !important;
+    box-sizing: border-box !important;
+    overflow: hidden !important;
+    align-items: center !important;
+    justify-content: center !important;
+}
+
+/* Notification panel: fixed header/actions, scrollable content */
+html.techcenter-android-app #android-notification-panel {
+    display: flex !important;
+    flex-direction: column !important;
+    width: 100% !important;
+    max-width: 520px !important;
+    height: auto !important;
+    max-height: calc(100dvh - 24px) !important;
+    min-height: 0 !important;
+    padding: 14px !important;
+    box-sizing: border-box !important;
+    overflow: hidden !important;
+}
+
+/* Keep header and action buttons visible */
+html.techcenter-android-app .android-notification-header,
+html.techcenter-android-app .android-notification-actions {
+    flex: 0 0 auto !important;
+}
+
+/* Notification history scrolls independently */
+html.techcenter-android-app #android-notification-list:not([hidden]) {
+    display: flex !important;
+    flex: 1 1 auto !important;
+    flex-direction: column !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    -webkit-overflow-scrolling: touch !important;
+    overscroll-behavior: contain !important;
+    padding-bottom: 4px;
+}
+
+/* Empty notification message */
+html.techcenter-android-app #android-notification-empty:not([hidden]) {
+    display: block !important;
+    flex: 0 0 auto !important;
+}
+
+/* Full announcement detail scrolls independently */
+html.techcenter-android-app #android-notification-detail:not([hidden]) {
+    display: block !important;
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    -webkit-overflow-scrolling: touch !important;
+    overscroll-behavior: contain !important;
+    padding: 14px 2px 8px !important;
+}
+
+/* Long announcement text */
+html.techcenter-android-app #android-detail-message {
+    white-space: pre-wrap !important;
+    overflow-wrap: anywhere !important;
+    word-break: break-word !important;
+}
+
+/* Keep notification items inside the panel */
+html.techcenter-android-app .android-notification-item {
+    flex: 0 0 auto !important;
+    min-width: 0 !important;
+    box-sizing: border-box !important;
+}
+
+/* Push popup stays inside the screen */
+html.techcenter-android-app #tc-push-popup:not([hidden]) {
+    display: flex !important;
+    position: fixed !important;
+    top: max(8px, env(safe-area-inset-top)) !important;
+    left: 8px !important;
+    right: 8px !important;
+    width: auto !important;
+    max-height: calc(100dvh - 16px) !important;
+    overflow: hidden !important;
+    z-index: 2147483647 !important;
+    box-sizing: border-box !important;
+}
+
+/* Popup card handles long messages */
+html.techcenter-android-app #tc-push-popup .tc-push-popup-card {
+    width: 100% !important;
+    max-width: 520px !important;
+    max-height: calc(100dvh - 24px) !important;
+    min-height: 0 !important;
+    overflow: hidden !important;
+    display: flex !important;
+    flex-direction: column !important;
+    box-sizing: border-box !important;
+}
+
+/* Only the message area scrolls */
+html.techcenter-android-app #tc-push-popup-message {
+    max-height: 55dvh !important;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    -webkit-overflow-scrolling: touch !important;
+    overscroll-behavior: contain !important;
+    white-space: pre-wrap !important;
+    overflow-wrap: anywhere !important;
+    word-break: break-word !important;
+}
+
+/* Short Android screens */
+@media (max-height: 550px) {
+    html.techcenter-android-app #android-notification-panel {
+        max-height: calc(100dvh - 12px) !important;
+    }
+
+    html.techcenter-android-app #android-detail-message {
+        line-height: 1.5 !important;
+    }
+
+    html.techcenter-android-app #tc-push-popup-message {
+        max-height: 40dvh !important;
+    }
+}
