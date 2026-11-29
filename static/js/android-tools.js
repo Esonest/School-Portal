@@ -2,16 +2,152 @@
     'use strict';
 
     const root = document.documentElement;
-    const androidUser = document.getElementById('techcenter-android-user');
+const androidUser = document.getElementById('techcenter-android-user');
 
 const currentRole = androidUser?.dataset.role || '';
 const currentSchool = androidUser?.dataset.schoolId || '';
 
+if (!root.classList.contains('techcenter-android-app')) return;
 
-    // This entire feature is restricted to the Android app.
-    if (!root.classList.contains('techcenter-android-app')) return;
+const toolbar = document.getElementById('android-display-toolbar');
+const hasInbox = !!toolbar &&
+    !!document.getElementById('android-notification-button');
 
-    const toolbar = document.getElementById('android-display-toolbar');
+const GUEST_NOTIFICATION_KEY = 'tc_android_notification_history_guest';
+
+let inboxAddNotification = null;
+const pendingInboxNotifications = [];
+
+function saveGuestNotification(data) {
+    if (!data) return;
+
+    try {
+        const items = JSON.parse(
+            localStorage.getItem(GUEST_NOTIFICATION_KEY) || '[]'
+        );
+
+        const title = String(data.title || 'TECHCENTER Notification');
+        const message = String(data.message || data.body || '');
+
+        if (!message && !title) return;
+
+        if (data.id && items.some(item => item.sourceId === String(data.id))) {
+            return;
+        }
+
+        items.unshift({
+            sourceId: data.id ? String(data.id) : '',
+            title: title,
+            message: message,
+            date: data.date || data.timestamp || new Date().toISOString(),
+            type: data.type || 'announcement',
+            read: false
+        });
+
+        localStorage.setItem(
+            GUEST_NOTIFICATION_KEY,
+            JSON.stringify(items.slice(0, 200))
+        );
+
+    } catch (error) {
+        console.error('Could not save guest notification:', error);
+    }
+}
+
+function showGuestPushPopup(data) {
+    let popup = document.getElementById('tc-guest-push-popup');
+
+    if (!popup) {
+        popup = document.createElement('div');
+        popup.id = 'tc-guest-push-popup';
+
+        popup.style.cssText = `
+            position:fixed;
+            top:max(15px, env(safe-area-inset-top));
+            left:12px;
+            right:12px;
+            z-index:2147483647;
+            background:#0f172a;
+            color:white;
+            padding:18px;
+            border-radius:14px;
+            box-shadow:0 8px 30px rgba(0,0,0,.4);
+            font-family:Arial,sans-serif;
+        `;
+
+        const heading = document.createElement('strong');
+        heading.id = 'tc-guest-push-title';
+        heading.style.cssText = 'display:block;font-size:16px;margin-bottom:9px;';
+
+        const message = document.createElement('div');
+        message.id = 'tc-guest-push-message';
+        message.style.cssText =
+            'font-size:14px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere;';
+
+        const close = document.createElement('button');
+        close.textContent = 'Close';
+        close.style.cssText =
+            'margin-top:14px;padding:9px 18px;border-radius:8px;background:#2563eb;color:white;font-weight:bold;';
+
+        close.addEventListener('click', function () {
+            popup.remove();
+        });
+
+        popup.append(heading, message, close);
+        document.body.appendChild(popup);
+    }
+
+    document.getElementById('tc-guest-push-title').textContent =
+        data.title || 'TECHCENTER Notification';
+
+    document.getElementById('tc-guest-push-message').textContent =
+        data.message || data.body || '';
+}
+
+function receiveTechcenterNotification(data) {
+    if (!data) return;
+
+    if (hasInbox) {
+        if (inboxAddNotification) {
+            inboxAddNotification(data);
+        } else {
+            pendingInboxNotifications.push(data);
+        }
+    } else {
+        saveGuestNotification(data);
+        showGuestPushPopup(data);
+    }
+}
+
+// Restore notifications received before android-tools.js loaded.
+const PENDING_PUSH_KEY = 'tc_android_pending_push_notifications';
+
+let earlyNotifications = [];
+
+try {
+    const stored = JSON.parse(
+        localStorage.getItem(PENDING_PUSH_KEY) || '[]'
+    );
+
+    if (Array.isArray(stored)) {
+        earlyNotifications = stored;
+    }
+} catch (error) {
+    console.error('Unable to restore pending notifications:', error);
+}
+
+// Process the queued notifications.
+// On the login page, save them and display the guest popup.
+// On authenticated pages, queue them until the inbox is ready.
+earlyNotifications.forEach(receiveTechcenterNotification);
+
+// Clear the persistent queue after processing.
+if (earlyNotifications.length) {
+    localStorage.removeItem(PENDING_PUSH_KEY);
+}
+
+// Login pages have no authenticated toolbar.
+if (!toolbar) return;
 
     /* ======================================
    DARK MODE
@@ -272,6 +408,27 @@ const STORAGE_KEY = (currentSchool && currentRole && currentUserId)
 
     return notification;
 }
+
+// Allow the early notification receiver to save directly to the inbox.
+inboxAddNotification = addNotification;
+
+// Process notifications received before the inbox was ready.
+pendingInboxNotifications.splice(0).forEach(addNotification);
+
+// Transfer notifications received while the user was logged out.
+try {
+    const guestItems = JSON.parse(
+        localStorage.getItem(GUEST_NOTIFICATION_KEY) || '[]'
+    );
+
+    guestItems.reverse().forEach(addNotification);
+
+    localStorage.removeItem(GUEST_NOTIFICATION_KEY);
+
+} catch (error) {
+    console.error('Could not migrate guest notifications:', error);
+}
+
 
     function formatNotificationDate(value) {
         const date = new Date(value);
@@ -577,59 +734,8 @@ function handleTechcenterNotification(data) {
 
 // Expose receiver to base.html and Android bridge.
 window.__tcHandleNotification = handleTechcenterNotification;
-
-
-// ==========================================
-// RESTORE PENDING NOTIFICATIONS
-// ==========================================
-
-const PENDING_PUSH_KEY = 'tc_android_pending_push_notifications';
-
-let pendingNotifications = [];
-
-try {
-    const storedNotifications = JSON.parse(
-        localStorage.getItem(PENDING_PUSH_KEY) || '[]'
-    );
-
-    if (Array.isArray(storedNotifications)) {
-        pendingNotifications = pendingNotifications.concat(
-            storedNotifications
-        );
-    }
-} catch (error) {
-    console.error('Unable to restore pending notifications:', error);
-}
-
-if (Array.isArray(window.__tcPendingNotifications)) {
-    pendingNotifications = pendingNotifications.concat(
-        window.__tcPendingNotifications
-    );
-}
-
-window.__tcPendingNotifications = [];
-
-// Mark ready so future incoming notifications are processed immediately.
 window.__tcToolsReady = true;
 
-try {
-    pendingNotifications.forEach(function (data) {
-        handleTechcenterNotification(data);
-    });
-
-    // Remove the queue only after processing.
-    localStorage.removeItem(PENDING_PUSH_KEY);
-
-} catch (error) {
-    console.error('Unable to process pending notifications:', error);
-}
-
-    // Simple helper for existing portal scripts.
-    window.TechcenterNotifications = {
-        add: addNotification,
-        open: openInbox,
-        refresh: updateNotificationCount
-    };
 
     /* ======================================
        SAVE DJANGO FLASH MESSAGES
@@ -647,7 +753,6 @@ try {
         });
     });
      
-    migrateGuestNotifications();
     updateNotificationCount();
 
 })();
