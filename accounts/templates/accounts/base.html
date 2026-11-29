@@ -13,35 +13,49 @@
  <link rel="stylesheet" href="{% static 'css/android-tools.css' %}">
 
    
+
 <script>
 (function () {
+    'use strict';
     if (!window.TechcenterBridge) return;
 
-    document.documentElement.classList.add('techcenter-android-app');
+document.documentElement.classList.add('techcenter-android-app');
 
     const STORAGE_KEY = 'tc_android_pending_push_notifications';
 
+    
+
+    // Always register the listener, even if the bridge is not yet available.
     window.__tcNotificationReceiverReady = false;
 
     window.addEventListener('techcenter:notification', function (event) {
         const data = event.detail;
-        console.log('[TECHCENTER PUSH] Event received:', data);
-alert('[TECHCENTER PUSH] Event reached the webpage');
 
-        if (!data || typeof data !== 'object') return;
+        console.log('[TECHCENTER PUSH] Notification event received:', data);
 
+        if (!data || typeof data !== 'object') {
+            console.error('[TECHCENTER PUSH] Invalid notification data.');
+            return;
+        }
+
+        // Deliver immediately if android-tools.js has registered its receiver.
         if (
-            window.__tcNotificationReceiverReady &&
-            typeof window.__tcReceiveNotification === 'function'
+            typeof window.__tcReceiveNotification === 'function' &&
+            window.__tcNotificationReceiverReady === true
         ) {
             window.__tcReceiveNotification(data);
             return;
         }
 
+        // Otherwise preserve the notification until android-tools.js loads.
         try {
             const pending = JSON.parse(
                 localStorage.getItem(STORAGE_KEY) || '[]'
             );
+
+            if (!Array.isArray(pending)) {
+                pending.length = 0;
+            }
 
             pending.push(data);
 
@@ -49,13 +63,19 @@ alert('[TECHCENTER PUSH] Event reached the webpage');
                 STORAGE_KEY,
                 JSON.stringify(pending.slice(-50))
             );
+
+            console.log('[TECHCENTER PUSH] Notification saved for later delivery.');
+
         } catch (error) {
             console.error(
-                'TECHCENTER: Could not queue notification:',
+                '[TECHCENTER PUSH] Could not save pending notification:',
                 error
             );
         }
     });
+
+    console.log('[TECHCENTER PUSH] Webpage notification listener registered.');
+
 })();
 </script>
 
