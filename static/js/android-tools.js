@@ -105,11 +105,11 @@ function showGuestPushPopup(data) {
 }
 
 function receiveTechcenterNotification(data) {
-    if (!data) return;
+    if (!data || typeof data !== 'object') return;
 
     if (hasInbox) {
         if (inboxAddNotification) {
-            inboxAddNotification(data);
+            handleTechcenterNotification(data);
         } else {
             pendingInboxNotifications.push(data);
         }
@@ -118,6 +118,12 @@ function receiveTechcenterNotification(data) {
         showGuestPushPopup(data);
     }
 }
+
+// Make the notification receiver available immediately,
+// including on the login page.
+window.__tcReceiveNotification = receiveTechcenterNotification;
+window.__tcNotificationReceiverReady = true;
+
 
 // Restore notifications received before android-tools.js loaded.
 const PENDING_PUSH_KEY = 'tc_android_pending_push_notifications';
@@ -413,7 +419,10 @@ const STORAGE_KEY = (currentSchool && currentRole && currentUserId)
 inboxAddNotification = addNotification;
 
 // Process notifications received before the inbox was ready.
-pendingInboxNotifications.splice(0).forEach(addNotification);
+// Save them and display their popup.
+pendingInboxNotifications
+    .splice(0)
+    .forEach(handleTechcenterNotification);
 
 // Transfer notifications received while the user was logged out.
 try {
@@ -732,10 +741,32 @@ function handleTechcenterNotification(data) {
 }
 
 
-// Expose receiver to base.html and Android bridge.
-window.__tcHandleNotification = handleTechcenterNotification;
-window.__tcToolsReady = true;
 
+// ==========================================
+// REGISTER CENTRAL NOTIFICATION HANDLER
+// ==========================================
+
+window.__tcHandleNotification = handleTechcenterNotification;
+
+// Process notifications that arrived before
+// android-tools.js registered its early receiver.
+try {
+    const pending = JSON.parse(
+        localStorage.getItem(PENDING_PUSH_KEY) || '[]'
+    );
+
+    if (Array.isArray(pending) && pending.length) {
+        pending.forEach(receiveTechcenterNotification);
+    }
+
+    localStorage.removeItem(PENDING_PUSH_KEY);
+
+} catch (error) {
+    console.error(
+        'TECHCENTER: Could not process pending notifications:',
+        error
+    );
+}
 
     /* ======================================
        SAVE DJANGO FLASH MESSAGES
