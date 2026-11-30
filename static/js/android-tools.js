@@ -129,16 +129,6 @@ function receiveTechcenterNotification(data) {
 window.__tcReceiveNotification = receiveTechcenterNotification;
 window.__tcNotificationReceiverReady = true;
 
-// Receive notifications dispatched by the existing Android MainActivity.
-window.addEventListener('techcenter:notification', function (event) {
-    const data = event.detail || {};
-
-    receiveTechcenterNotification({
-        ...data,
-        message: data.message || data.body || data.text || ''
-    });
-});
-
 
 // Restore notifications received before android-tools.js loaded.
 const PENDING_PUSH_KEY = 'tc_android_pending_push_notifications';
@@ -264,6 +254,9 @@ const STORAGE_KEY = (currentSchool && currentRole && currentUserId)
       currentSchool + '_' + currentRole + '_' + currentUserId
     : GUEST_STORAGE_KEY;
 
+    // Shared list of guest notifications migrated into this account.
+const migratedNotificationIds = [];
+
     
     const notificationButton = document.getElementById('android-notification-button');
     const notificationCount = document.getElementById('android-notification-count');
@@ -305,10 +298,6 @@ const STORAGE_KEY = (currentSchool && currentRole && currentUserId)
             console.error('Unable to save notification history:', error);
         }
     }
-
-    // Keep track of guest notifications newly migrated to this account.
-// This must be outside the function because the display queue uses it later.
-const migratedNotificationIds = [];
 
 function migrateGuestNotifications() {
     
