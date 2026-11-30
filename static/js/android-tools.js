@@ -129,6 +129,16 @@ function receiveTechcenterNotification(data) {
 window.__tcReceiveNotification = receiveTechcenterNotification;
 window.__tcNotificationReceiverReady = true;
 
+// Receive notifications dispatched by the existing Android MainActivity.
+window.addEventListener('techcenter:notification', function (event) {
+    const data = event.detail || {};
+
+    receiveTechcenterNotification({
+        ...data,
+        message: data.message || data.body || data.text || ''
+    });
+});
+
 
 // Restore notifications received before android-tools.js loaded.
 const PENDING_PUSH_KEY = 'tc_android_pending_push_notifications';
@@ -297,6 +307,8 @@ const STORAGE_KEY = (currentSchool && currentRole && currentUserId)
     }
 
     function migrateGuestNotifications() {
+        // Keep track of guest notifications newly migrated to this account.
+const migratedNotificationIds = [];
     // Migrate only after a specific user has logged in.
     if (!currentSchool || !currentRole || !currentUserId) return;
 
@@ -319,19 +331,22 @@ const STORAGE_KEY = (currentSchool && currentRole && currentUserId)
 
             if (duplicate) return;
 
-            currentItems.push({
-                id: guestItem.id ||
-                    'tc_migrated_' + Date.now() + '_' +
-                    Math.random().toString(36).slice(2, 8),
+            const migratedItem = {
+    id: guestItem.id ||
+        'tc_migrated_' + Date.now() + '_' +
+        Math.random().toString(36).slice(2, 8),
 
-                sourceId: guestItem.sourceId || '',
-                title: guestItem.title || 'TECHCENTER Announcement',
-                message: guestItem.message || '',
-                date: guestItem.date || new Date().toISOString(),
-                type: guestItem.type || 'announcement',
-                url: guestItem.url || '',
-                read: !!guestItem.read
-            });
+    sourceId: guestItem.sourceId || '',
+    title: guestItem.title || 'TECHCENTER Announcement',
+    message: guestItem.message || '',
+    date: guestItem.date || new Date().toISOString(),
+    type: guestItem.type || 'announcement',
+    url: guestItem.url || '',
+    read: !!guestItem.read
+};
+
+currentItems.push(migratedItem);
+migratedNotificationIds.push(migratedItem.id);
         });
 
         currentItems.sort(function (a, b) {
@@ -589,11 +604,121 @@ if (clearButton) {
     });
 }
 
-   /* ==========================================
-   TECHCENTER ANDROID PUSH POPUP
+   
+/* ==========================================
+   TECHCENTER SEQUENTIAL IN-APP NOTIFICATIONS
 ========================================== */
 
-const pushPopup = document.getElementById('tc-push-popup');
+// Persistent queue for this logged-in user's notifications.
+const DISPLAY_QUEUE_KEY = STORAGE_KEY + '_display_queue';
+const DISPLAY_SEEN_KEY = STORAGE_KEY + '_display_seen';
+
+let notificationDisplayQueue = [];
+let notificationDisplaySeen = [];
+
+try {
+    const savedQueue = JSON.parse(
+        localStorage.getItem(DISPLAY_QUEUE_KEY) || '[]'
+    );
+
+    const savedSeen = JSON.parse(
+        localStorage.getItem(DISPLAY_SEEN_KEY) || '[]'
+    );
+
+    notificationDisplayQueue = Array.isArray(savedQueue)
+        ? savedQueue
+        : [];
+
+    notificationDisplaySeen = Array.isArray(savedSeen)
+        ? savedSeen
+        : [];
+} catch (error) {
+    console.error('Could not restore notification display queue:', error);
+}
+
+function saveDisplayQueue() {
+    try {
+        localStorage.setItem(
+            DISPLAY_QUEUE_KEY,
+            JSON.stringify(notificationDisplayQueue)
+        );
+
+        localStorage.setItem(
+            DISPLAY_SEEN_KEY,
+            JSON.stringify(notificationDisplaySeen.slice(-500))
+        );
+    } catch (error) {
+        console.error('Could not save notification display queue:', error);
+    }
+}
+
+// Create the popup here so it does not depend on extra HTML in the template.
+let pushPopup = document.getElementById('tc-push-popup');
+
+if (!pushPopup) {
+    pushPopup = document.createElement('div');
+    pushPopup.id = 'tc-push-popup';
+
+    pushPopup.style.cssText = `
+        position:fixed;
+        top:max(18px, env(safe-area-inset-top));
+        left:12px;
+        right:12px;
+        z-index:2147483647;
+        display:none;
+        flex-direction:column;
+        gap:12px;
+        padding:18px;
+        border-radius:16px;
+        background:#0f172a;
+        color:#ffffff;
+        box-shadow:0 8px 30px rgba(0,0,0,.35);
+        font-family:Arial,sans-serif;
+    `;
+
+    const heading = document.createElement('strong');
+    heading.id = 'tc-push-popup-title';
+    heading.style.cssText =
+        'font-size:17px;line-height:1.4;display:block;';
+
+    const message = document.createElement('div');
+    message.id = 'tc-push-popup-message';
+    message.style.cssText = `
+        font-size:14px;
+        line-height:1.65;
+        white-space:pre-wrap;
+        overflow-wrap:anywhere;
+        max-height:45vh;
+        overflow-y:auto;
+    `;
+
+    const footer = document.createElement('div');
+    footer.style.cssText =
+        'display:flex;justify-content:space-between;align-items:center;gap:10px;';
+
+    const instruction = document.createElement('span');
+    instruction.textContent = 'Tap message to open Alerts';
+    instruction.style.cssText =
+        'font-size:11px;color:#cbd5e1;';
+
+    const close = document.createElement('button');
+    close.id = 'tc-push-popup-close';
+    close.type = 'button';
+    close.textContent = 'Dismiss';
+    close.style.cssText = `
+        border:0;
+        border-radius:8px;
+        padding:10px 18px;
+        background:#2563eb;
+        color:white;
+        font-weight:bold;
+        font-size:13px;
+    `;
+
+    footer.append(instruction, close);
+    pushPopup.append(heading, message, footer);
+    document.body.appendChild(pushPopup);
+}
 
 const pushPopupTitle =
     document.getElementById('tc-push-popup-title');
@@ -604,110 +729,133 @@ const pushPopupMessage =
 const pushPopupClose =
     document.getElementById('tc-push-popup-close');
 
+let activeDisplayNotificationId = null;
 
-function showPushNotification(data, notificationId) {
+function showNextQueuedNotification() {
+    if (!pushPopup || !pushPopupTitle || !pushPopupMessage) return;
 
-    if (!pushPopup || !pushPopupTitle || !pushPopupMessage) {
-        console.error('TECHCENTER notification popup not found.');
+    // Remove queue entries that no longer exist in the user's inbox.
+    const savedItems = loadNotifications();
+
+    notificationDisplayQueue = notificationDisplayQueue.filter(id =>
+        savedItems.some(item => item.id === id)
+    );
+
+    saveDisplayQueue();
+
+    if (!notificationDisplayQueue.length) {
+        activeDisplayNotificationId = null;
+        pushPopup.hidden = true;
+        pushPopup.style.display = 'none';
         return;
     }
 
+    const nextId = notificationDisplayQueue[0];
+
+    const notification = savedItems.find(item => item.id === nextId);
+
+    if (!notification) {
+        notificationDisplayQueue.shift();
+        saveDisplayQueue();
+        showNextQueuedNotification();
+        return;
+    }
+
+    activeDisplayNotificationId = notification.id;
+
     pushPopupTitle.textContent =
-        data.title || data.subject || 'TECHCENTER Announcement';
+        notification.title || 'TECHCENTER Announcement';
 
-    pushPopupMessage.textContent =
-        data.message || data.body || data.text || '';
+    pushPopupMessage.textContent = notification.message || '';
 
-    // Remember the exact saved notification.
-    pushPopup.dataset.notificationId = notificationId || '';
+    pushPopup.dataset.notificationId = notification.id;
 
     pushPopup.hidden = false;
-
     pushPopup.style.display = 'flex';
-
     pushPopup.style.zIndex = '2147483647';
-
 }
 
+function dismissCurrentPushNotification() {
+    if (!notificationDisplayQueue.length) {
+        showNextQueuedNotification();
+        return;
+    }
 
-// Close popup.
-function closePushNotification() {
+    const dismissedId = notificationDisplayQueue.shift();
 
-    if (!pushPopup) return;
+    if (dismissedId) {
+        notificationDisplaySeen.push(dismissedId);
+    }
 
-    pushPopup.hidden = true;
+    saveDisplayQueue();
 
-    pushPopup.style.display = 'none';
+    activeDisplayNotificationId = null;
 
+    // Immediately display the next queued notification.
+    showNextQueuedNotification();
 }
 
+function enqueuePushNotification(notificationId) {
+    if (!notificationId) return;
 
-// Close button.
+    // Do not display the same notification repeatedly.
+    if (notificationDisplaySeen.includes(notificationId)) return;
+
+    // Do not add the same notification twice to the queue.
+    if (notificationDisplayQueue.includes(notificationId)) return;
+
+    notificationDisplayQueue.push(notificationId);
+
+    saveDisplayQueue();
+
+    // If another notification is already showing, leave it alone.
+    if (!activeDisplayNotificationId) {
+        showNextQueuedNotification();
+    }
+}
+
+// Dismiss button.
 if (pushPopupClose) {
-
     pushPopupClose.addEventListener('click', function (event) {
-
+        event.preventDefault();
         event.stopPropagation();
-
-        closePushNotification();
-
+        dismissCurrentPushNotification();
     });
-
 }
 
-
-// CLICKING THE POPUP OPENS THE SAVED MESSAGE.
-
+// Tapping the notification opens its complete message in Alerts.
 if (pushPopup) {
-
     pushPopup.addEventListener('click', function (event) {
+        if (event.target.closest('#tc-push-popup-close')) return;
 
-        if (event.target.closest('#tc-push-popup-close')) {
-            return;
-        }
-
-        const notificationId =
-            pushPopup.dataset.notificationId;
+        const notificationId = activeDisplayNotificationId;
 
         if (!notificationId) return;
 
-        const items = loadNotifications();
+        // Remove the current notification from the display queue.
+        notificationDisplayQueue =
+            notificationDisplayQueue.filter(id => id !== notificationId);
 
-        const notification = items.find(
-            item => item.id === notificationId
-        );
+        notificationDisplaySeen.push(notificationId);
+        saveDisplayQueue();
 
-        if (!notification) return;
+        activeDisplayNotificationId = null;
 
-        // Close the announcement popup.
-        closePushNotification();
+        pushPopup.hidden = true;
+        pushPopup.style.display = 'none';
 
-        // Open the announcement inside TECHCENTER.
         if (overlay && list && detail) {
-
             openInbox();
-
             openNotification(notificationId);
-
         }
 
+        // Keep the remaining notifications moving.
+        showNextQueuedNotification();
     });
-
 }
 
-
-
-// ==========================================
-// CENTRAL TECHCENTER NOTIFICATION RECEIVER
-// ==========================================
-
-// ==========================================
-// CENTRAL TECHCENTER NOTIFICATION RECEIVER
-// ==========================================
-
-
+// Save every notification in Alerts and add it to the display queue.
 function handleTechcenterNotification(data) {
-
     if (!data || typeof data !== 'object') return;
 
     const notification = {
@@ -721,11 +869,11 @@ function handleTechcenterNotification(data) {
             'TECHCENTER Announcement',
 
         message: String(
-    data.message ||
-    data.body ||
-    data.text ||
-    ''
-),
+            data.message ||
+            data.body ||
+            data.text ||
+            ''
+        ).trim(),
 
         date:
             data.date ||
@@ -737,46 +885,40 @@ function handleTechcenterNotification(data) {
         url: data.url || ''
     };
 
-    if (!notification.message.trim()) {
+    if (!notification.message) {
         console.warn('TECHCENTER: Empty notification received.');
         return;
     }
 
-    // Save to the logged-in user's Alerts inbox.
+    // Save to the existing logged-in user's Alerts inbox.
     const savedNotification = addNotification(notification);
 
     if (!savedNotification) return;
 
-    // Refresh the unread count.
     updateNotificationCount();
 
-    // Display the full announcement inside TECHCENTER.
-    showPushNotification(
-        notification,
-        savedNotification.id
-    );
-
+    // Queue it instead of replacing the notification already on screen.
+    enqueuePushNotification(savedNotification.id);
 }
 
-
-
-
-// ==========================================
-// REGISTER CENTRAL NOTIFICATION HANDLER
-// ==========================================
-
+// Register the central handler.
 window.__tcHandleNotification = handleTechcenterNotification;
 
-// ==========================================
-// PROCESS ANDROID NOTIFICATIONS RECEIVED EARLY
-// ==========================================
-
+// Process notifications that arrived before the inbox was ready.
 pendingInboxNotifications
     .splice(0)
     .forEach(function (notification) {
         handleTechcenterNotification(notification);
     });
 
+// Queue notifications that were received before login and
+// have just been transferred into this user's Alerts inbox.
+migratedNotificationIds.forEach(function (id) {
+    enqueuePushNotification(id);
+});
+
+// Restore notifications that were already waiting before navigation.
+showNextQueuedNotification();
 
 
     /* ======================================
