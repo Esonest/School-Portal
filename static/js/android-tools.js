@@ -306,9 +306,12 @@ const STORAGE_KEY = (currentSchool && currentRole && currentUserId)
         }
     }
 
-    function migrateGuestNotifications() {
-        // Keep track of guest notifications newly migrated to this account.
+    // Keep track of guest notifications newly migrated to this account.
+// This must be outside the function because the display queue uses it later.
 const migratedNotificationIds = [];
+
+function migrateGuestNotifications() {
+    
     // Migrate only after a specific user has logged in.
     if (!currentSchool || !currentRole || !currentUserId) return;
 
