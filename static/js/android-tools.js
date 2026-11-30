@@ -54,6 +54,34 @@ if (
             JSON.stringify(items.slice(0, 200))
         );
 
+        const savedCheck = JSON.parse(
+    localStorage.getItem(GUEST_NOTIFICATION_KEY) || '[]'
+);
+
+let status = document.getElementById('tc-guest-save-check');
+
+if (!status) {
+    status = document.createElement('div');
+    status.id = 'tc-guest-save-check';
+    status.style.cssText = `
+        position:fixed;
+        top:10px;
+        left:10px;
+        right:10px;
+        z-index:2147483647;
+        background:#14532d;
+        color:white;
+        padding:14px;
+        border-radius:10px;
+        font-size:13px;
+    `;
+    document.body.appendChild(status);
+}
+
+status.textContent =
+    'Guest notification saved. Stored notifications: ' +
+    savedCheck.length;
+
     } catch (error) {
         console.error('Could not save guest notification:', error);
     }
