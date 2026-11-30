@@ -14,20 +14,21 @@
 
    
 
+
 <script>
 (function () {
     'use strict';
-    if (!window.TechcenterBridge) return;
 
-document.documentElement.classList.add('techcenter-android-app');
+    // Enable Android styling when the native bridge is available.
+    if (window.TechcenterBridge) {
+        document.documentElement.classList.add('techcenter-android-app');
+    }
 
     const STORAGE_KEY = 'tc_android_pending_push_notifications';
 
-    
-
-    // Always register the listener, even if the bridge is not yet available.
     window.__tcNotificationReceiverReady = false;
 
+    // Always register the event listener.
     window.addEventListener('techcenter:notification', function (event) {
         const data = event.detail;
 
@@ -38,7 +39,6 @@ document.documentElement.classList.add('techcenter-android-app');
             return;
         }
 
-        // Deliver immediately if android-tools.js has registered its receiver.
         if (
             typeof window.__tcReceiveNotification === 'function' &&
             window.__tcNotificationReceiverReady === true
@@ -47,15 +47,12 @@ document.documentElement.classList.add('techcenter-android-app');
             return;
         }
 
-        // Otherwise preserve the notification until android-tools.js loads.
         try {
-            const pending = JSON.parse(
+            const stored = JSON.parse(
                 localStorage.getItem(STORAGE_KEY) || '[]'
             );
 
-            if (!Array.isArray(pending)) {
-                pending.length = 0;
-            }
+            const pending = Array.isArray(stored) ? stored : [];
 
             pending.push(data);
 
@@ -78,6 +75,7 @@ document.documentElement.classList.add('techcenter-android-app');
 
 })();
 </script>
+
 
 <style>
     /* Hide the normal website header and footer immediately in Android */

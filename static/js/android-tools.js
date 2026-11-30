@@ -471,62 +471,7 @@ if (sourceId) {
 inboxAddNotification = addNotification;
 
 // Transfer guest notifications into the logged-in user's inbox.
-const guestCountBeforeMigration = (() => {
-    try {
-        const items = JSON.parse(
-            localStorage.getItem(GUEST_STORAGE_KEY) || '[]'
-        );
-        return Array.isArray(items) ? items.length : -1;
-    } catch (error) {
-        return -1;
-    }
-})();
-
 migrateGuestNotifications();
-
-const notificationDiagnostic = document.createElement('div');
-notificationDiagnostic.id = 'tc-notification-diagnostic';
-
-const accountItems = loadNotifications();
-
-notificationDiagnostic.style.cssText = `
-    position:fixed;
-    top:12px;
-    left:10px;
-    right:10px;
-    z-index:999999;
-    background:#172554;
-    color:white;
-    padding:14px;
-    border-radius:10px;
-    font-size:12px;
-    line-height:1.8;
-    overflow-wrap:anywhere;
-`;
-
-notificationDiagnostic.innerHTML = `
-    <strong>TECHCENTER Notification Check</strong><br>
-    Role: ${currentRole || 'MISSING'}<br>
-    School ID: ${currentSchool || 'MISSING'}<br>
-    User ID: ${currentUserId || 'MISSING'}<br>
-    Guest notifications before migration: ${guestCountBeforeMigration}<br>
-    Guest notifications remaining: ${
-        (() => {
-            try {
-                return JSON.parse(
-                    localStorage.getItem(GUEST_STORAGE_KEY) || '[]'
-                ).length;
-            } catch (error) {
-                return 'ERROR';
-            }
-        })()
-    }<br>
-    Account notifications: ${accountItems.length}<br>
-    Migrated this page load: ${migratedNotificationIds.length}
-`;
-
-document.body.appendChild(notificationDiagnostic);
-
 
     function formatNotificationDate(value) {
         const date = new Date(value);
