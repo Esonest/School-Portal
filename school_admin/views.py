@@ -1277,26 +1277,50 @@ def student_edit(request, school_id, student_id):
         "school": school
     })
 
-# DELETE STUDENT
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required, user_passes_test
+from django.shortcuts import get_object_or_404, redirect, render
+from django.db import transaction
+
+
 @login_required
 @user_passes_test(
     lambda u: is_schooladmin(u) or is_superadmin(u)
 )
 def student_delete(request, school_id, student_id):
     school = request.user.school_admin_profile.school
-    student = get_object_or_404(Student, id=student_id, school=school)
+
+    student = get_object_or_404(
+        Student,
+        id=student_id,
+        school=school
+    )
 
     if request.method == "POST":
-        # Delete user also
-        student.user.delete()
-        student.delete()
-        return redirect("school_admin:admin_student_list", school_id=school.id)
+        student_username = student.user.username
 
-    return render(request, "school_admin/admin_student_confirm_delete.html", {
-        "student": student,
-        "school": school
-    })
+        with transaction.atomic():
+            # Deleting the user automatically deletes the Student profile.
+            student.user.delete()
 
+        messages.success(
+            request,
+            f"Student account '{student_username}' was deleted successfully."
+        )
+
+        return redirect(
+            "school_admin:admin_student_list",
+            school_id=school.id
+        )
+
+    return render(
+        request,
+        "school_admin/admin_student_confirm_delete.html",
+        {
+            "student": student,
+            "school": school
+        }
+    )
 # views.py
 
 @login_required
