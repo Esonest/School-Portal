@@ -65,7 +65,7 @@ class InvoiceForm(forms.ModelForm):
 
     
     admission_application = forms.ModelMultipleChoiceField(
-        queryset=None,
+        queryset=AdmissionApplication.objects.none(),
         required=False,
         widget=forms.SelectMultiple(
             attrs={

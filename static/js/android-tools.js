@@ -7,7 +7,6 @@ const androidUser = document.getElementById('techcenter-android-user');
 const currentRole = androidUser?.dataset.role || '';
 const currentSchool = androidUser?.dataset.schoolId || '';
 
-if (!root.classList.contains('techcenter-android-app')) return;
 
 const toolbar = document.getElementById('android-display-toolbar');
 const hasInbox = !!toolbar &&
@@ -184,6 +183,10 @@ earlyNotifications.forEach(receiveTechcenterNotification);
 if (earlyNotifications.length) {
     localStorage.removeItem(PENDING_PUSH_KEY);
 }
+
+// Allow the notification receiver to register before
+// checking whether the Android interface is available.
+if (!root.classList.contains('techcenter-android-app')) return;
 
 // Login pages have no authenticated toolbar.
 if (!toolbar) return;
