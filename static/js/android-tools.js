@@ -151,34 +151,10 @@ function receiveTechcenterNotification(data) {
     }
 }
 
-// Make the notification receiver available immediately.
+// Make the notification receiver available immediately,
+// including on the login page.
 window.__tcReceiveNotification = receiveTechcenterNotification;
 window.__tcNotificationReceiverReady = true;
-
-// Prevent the same event from being processed twice
-// if another existing listener also forwards it.
-const receivedNotificationObjects = new WeakSet();
-
-function receiveNotificationOnce(data) {
-    if (!data || typeof data !== 'object') return;
-
-    if (receivedNotificationObjects.has(data)) return;
-
-    receivedNotificationObjects.add(data);
-    receiveTechcenterNotification(data);
-}
-
-// Receive Firebase notifications dispatched by MainActivity.
-window.addEventListener('techcenter:notification', function (event) {
-    if (!event.detail) return;
-
-    receiveNotificationOnce(event.detail);
-});
-
-// Also protect the existing JavaScript callback.
-window.__tcReceiveNotification = receiveNotificationOnce;
-
-console.log('[TECHCENTER] Central notification receiver registered.');
 
 
 // Restore notifications received before android-tools.js loaded.
@@ -332,87 +308,6 @@ const migratedNotificationIds = [];
     const detailMessage = document.getElementById('android-detail-message');
     const detailLink = document.getElementById('android-detail-link');
     const backButton = document.getElementById('android-notification-back');
-
-    /* ======================================
-   IN-APP NOTIFICATION DISPLAY SETTING
-====================================== */
-
-const POPUP_SETTING_KEY =
-    STORAGE_KEY + '_popup_notifications_enabled';
-
-let notificationPopupsEnabled =
-    localStorage.getItem(POPUP_SETTING_KEY) !== 'false';
-
-const notificationSettingsRow = document.createElement('div');
-
-notificationSettingsRow.style.cssText = `
-    display:flex;
-    align-items:center;
-    justify-content:space-between;
-    gap:12px;
-    padding:12px 15px;
-    margin:10px 0;
-    border-radius:10px;
-    background:rgba(100,116,139,.10);
-`;
-
-const notificationSettingsLabel = document.createElement('span');
-
-notificationSettingsLabel.textContent = 'In-app notification pop-ups';
-notificationSettingsLabel.style.cssText = `
-    font-size:13px;
-    font-weight:600;
-`;
-
-const notificationSettingsToggle = document.createElement('input');
-
-notificationSettingsToggle.type = 'checkbox';
-notificationSettingsToggle.checked = notificationPopupsEnabled;
-notificationSettingsToggle.setAttribute(
-    'aria-label',
-    'Enable or disable in-app notification pop-ups'
-);
-
-notificationSettingsToggle.style.cssText = `
-    width:22px;
-    height:22px;
-    cursor:pointer;
-    accent-color:#2563eb;
-`;
-
-notificationSettingsToggle.addEventListener('change', function () {
-    notificationPopupsEnabled = notificationSettingsToggle.checked;
-
-    localStorage.setItem(
-        POPUP_SETTING_KEY,
-        String(notificationPopupsEnabled)
-    );
-
-    if (!notificationPopupsEnabled) {
-        activeDisplayNotificationId = null;
-
-        if (pushPopup) {
-            pushPopup.hidden = true;
-            pushPopup.style.display = 'none';
-        }
-    } else {
-        showNextQueuedNotification();
-    }
-});
-
-notificationSettingsRow.append(
-    notificationSettingsLabel,
-    notificationSettingsToggle
-);
-
-const notificationSettingsHost = list?.parentElement || overlay;
-
-if (notificationSettingsHost) {
-    notificationSettingsHost.insertBefore(
-        notificationSettingsRow,
-        list || notificationSettingsHost.firstChild
-    );
-}
 
     function loadNotifications() {
         try {
@@ -779,109 +674,72 @@ function saveDisplayQueue() {
     }
 }
 
-/* ==========================================
-   LOGIN NOTIFICATION ACKNOWLEDGEMENT POPUP
-========================================== */
-
+// Create the popup here so it does not depend on extra HTML in the template.
 let pushPopup = document.getElementById('tc-push-popup');
 
 if (!pushPopup) {
     pushPopup = document.createElement('div');
     pushPopup.id = 'tc-push-popup';
 
-    const card = document.createElement('div');
-    card.className = 'tc-push-popup-card';
-
-    card.style.cssText = `
-        width:100%;
-        max-width:460px;
-        max-height:80vh;
-        overflow-y:auto;
-        display:flex;
+    pushPopup.style.cssText = `
+        position:fixed;
+        top:max(18px, env(safe-area-inset-top));
+        left:12px;
+        right:12px;
+        z-index:2147483647;
+        display:none;
         flex-direction:column;
-        gap:15px;
-        padding:24px;
-        border-radius:18px;
+        gap:12px;
+        padding:18px;
+        border-radius:16px;
         background:#0f172a;
-        color:white;
-        box-shadow:0 15px 50px rgba(0,0,0,.4);
+        color:#ffffff;
+        box-shadow:0 8px 30px rgba(0,0,0,.35);
         font-family:Arial,sans-serif;
     `;
 
     const heading = document.createElement('strong');
     heading.id = 'tc-push-popup-title';
-    heading.style.cssText = `
-        font-size:19px;
-        line-height:1.4;
-    `;
+    heading.style.cssText =
+        'font-size:17px;line-height:1.4;display:block;';
 
     const message = document.createElement('div');
     message.id = 'tc-push-popup-message';
     message.style.cssText = `
-        font-size:15px;
-        line-height:1.7;
+        font-size:14px;
+        line-height:1.65;
         white-space:pre-wrap;
         overflow-wrap:anywhere;
+        max-height:45vh;
+        overflow-y:auto;
     `;
 
-    const instruction = document.createElement('div');
-    instruction.textContent = 'Please acknowledge this notification to continue.';
-    instruction.style.cssText = `
-        font-size:12px;
-        color:#cbd5e1;
-    `;
+    const footer = document.createElement('div');
+    footer.style.cssText =
+        'display:flex;justify-content:space-between;align-items:center;gap:10px;';
+
+    const instruction = document.createElement('span');
+    instruction.textContent = 'Tap message to open Alerts';
+    instruction.style.cssText =
+        'font-size:11px;color:#cbd5e1;';
 
     const close = document.createElement('button');
     close.id = 'tc-push-popup-close';
     close.type = 'button';
-    close.textContent = 'Got it';
-
+    close.textContent = 'Dismiss';
     close.style.cssText = `
-        width:100%;
         border:0;
-        border-radius:10px;
-        padding:14px;
+        border-radius:8px;
+        padding:10px 18px;
         background:#2563eb;
         color:white;
         font-weight:bold;
-        font-size:15px;
+        font-size:13px;
     `;
 
-    card.append(heading, message, instruction, close);
-    pushPopup.appendChild(card);
-
+    footer.append(instruction, close);
+    pushPopup.append(heading, message, footer);
     document.body.appendChild(pushPopup);
-}
-
-pushPopup.style.cssText = `
-    position:fixed;
-    inset:0;
-    z-index:2147483647;
-    display:none;
-    align-items:center;
-    justify-content:center;
-    padding:20px;
-    background:linear-gradient(
-        135deg,
-        rgba(15,23,42,.94),
-        rgba(30,64,175,.90),
-        rgba(109,40,217,.90)
-    );
-    backdrop-filter:blur(7px);
-    -webkit-backdrop-filter:blur(7px);
-    font-family:Arial,sans-serif;
-`;
-
-const notificationCard = pushPopup.querySelector(
-    '.tc-push-popup-card'
-);
-
-if (notificationCard) {
-    notificationCard.style.background =
-        'linear-gradient(145deg,#172554,#1e40af,#312e81)';
-
-    notificationCard.style.border =
-        '1px solid rgba(255,255,255,.2)';
 }
 
 const pushPopupTitle =
@@ -893,18 +751,10 @@ const pushPopupMessage =
 const pushPopupClose =
     document.getElementById('tc-push-popup-close');
 
-
 let activeDisplayNotificationId = null;
 
 function showNextQueuedNotification() {
     if (!pushPopup || !pushPopupTitle || !pushPopupMessage) return;
-
-    if (!notificationPopupsEnabled) {
-        activeDisplayNotificationId = null;
-        pushPopup.hidden = true;
-        pushPopup.style.display = 'none';
-        return;
-    }
 
     // Remove queue entries that no longer exist in the user's inbox.
     const savedItems = loadNotifications();
@@ -948,7 +798,6 @@ function showNextQueuedNotification() {
 }
 
 function dismissCurrentPushNotification() {
-
     if (!notificationDisplayQueue.length) {
         showNextQueuedNotification();
         return;
@@ -958,26 +807,13 @@ function dismissCurrentPushNotification() {
 
     if (dismissedId) {
         notificationDisplaySeen.push(dismissedId);
-
-        // Mark the acknowledged notification as read.
-        const items = loadNotifications();
-
-        const notification = items.find(
-            item => item.id === dismissedId
-        );
-
-        if (notification) {
-            notification.read = true;
-            saveNotifications(items);
-            updateNotificationCount();
-        }
     }
 
     saveDisplayQueue();
 
     activeDisplayNotificationId = null;
 
-    // Display the next notification.
+    // Immediately display the next queued notification.
     showNextQueuedNotification();
 }
 
@@ -1009,6 +845,36 @@ if (pushPopupClose) {
     });
 }
 
+// Tapping the notification opens its complete message in Alerts.
+if (pushPopup) {
+    pushPopup.addEventListener('click', function (event) {
+        if (event.target.closest('#tc-push-popup-close')) return;
+
+        const notificationId = activeDisplayNotificationId;
+
+        if (!notificationId) return;
+
+        // Remove the current notification from the display queue.
+        notificationDisplayQueue =
+            notificationDisplayQueue.filter(id => id !== notificationId);
+
+        notificationDisplaySeen.push(notificationId);
+        saveDisplayQueue();
+
+        activeDisplayNotificationId = null;
+
+        pushPopup.hidden = true;
+        pushPopup.style.display = 'none';
+
+        if (overlay && list && detail) {
+            openInbox();
+            openNotification(notificationId);
+        }
+
+        // Keep the remaining notifications moving.
+        showNextQueuedNotification();
+    });
+}
 
 // Save every notification in Alerts and add it to the display queue.
 function handleTechcenterNotification(data) {
@@ -1049,7 +915,7 @@ function handleTechcenterNotification(data) {
     // Save to the existing logged-in user's Alerts inbox.
     const savedNotification = addNotification(notification);
 
-        if (!savedNotification) return;
+    if (!savedNotification) return;
 
     updateNotificationCount();
 
@@ -1073,17 +939,6 @@ migratedNotificationIds.forEach(function (id) {
     enqueuePushNotification(id);
 });
 
-// Display all other unread notifications after login.
-// Already acknowledged notifications will not be repeated.
-loadNotifications()
-    .filter(function (item) {
-        return !item.read;
-    })
-    .reverse()
-    .forEach(function (item) {
-        enqueuePushNotification(item.id);
-    });
-
 // Restore notifications that were already waiting before navigation.
 showNextQueuedNotification();
 
@@ -1093,20 +948,16 @@ showNextQueuedNotification();
     ====================================== */
 
     document.querySelectorAll('#flash-container .flash-message').forEach(function (element) {
-    const message = element.textContent.trim();
+        const message = element.textContent.trim();
 
-    if (!message) return;
+        if (!message) return;
 
-    const saved = addNotification({
-        title: 'Portal notification',
-        message: message,
-        type: 'django-message'
+        addNotification({
+            title: 'Portal notification',
+            message: message,
+            type: 'django-message'
+        });
     });
-
-    if (saved) {
-        enqueuePushNotification(saved.id);
-    }
-});
      
     updateNotificationCount();
 
