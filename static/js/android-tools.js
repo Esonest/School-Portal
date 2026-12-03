@@ -151,10 +151,34 @@ function receiveTechcenterNotification(data) {
     }
 }
 
-// Make the notification receiver available immediately,
-// including on the login page.
+// Make the notification receiver available immediately.
 window.__tcReceiveNotification = receiveTechcenterNotification;
 window.__tcNotificationReceiverReady = true;
+
+// Prevent the same event from being processed twice
+// if another existing listener also forwards it.
+const receivedNotificationObjects = new WeakSet();
+
+function receiveNotificationOnce(data) {
+    if (!data || typeof data !== 'object') return;
+
+    if (receivedNotificationObjects.has(data)) return;
+
+    receivedNotificationObjects.add(data);
+    receiveTechcenterNotification(data);
+}
+
+// Receive Firebase notifications dispatched by MainActivity.
+window.addEventListener('techcenter:notification', function (event) {
+    if (!event.detail) return;
+
+    receiveNotificationOnce(event.detail);
+});
+
+// Also protect the existing JavaScript callback.
+window.__tcReceiveNotification = receiveNotificationOnce;
+
+console.log('[TECHCENTER] Central notification receiver registered.');
 
 
 // Restore notifications received before android-tools.js loaded.
@@ -837,9 +861,28 @@ pushPopup.style.cssText = `
     align-items:center;
     justify-content:center;
     padding:20px;
-    background:rgba(2,6,23,.78);
+    background:linear-gradient(
+        135deg,
+        rgba(15,23,42,.94),
+        rgba(30,64,175,.90),
+        rgba(109,40,217,.90)
+    );
+    backdrop-filter:blur(7px);
+    -webkit-backdrop-filter:blur(7px);
     font-family:Arial,sans-serif;
 `;
+
+const notificationCard = pushPopup.querySelector(
+    '.tc-push-popup-card'
+);
+
+if (notificationCard) {
+    notificationCard.style.background =
+        'linear-gradient(145deg,#172554,#1e40af,#312e81)';
+
+    notificationCard.style.border =
+        '1px solid rgba(255,255,255,.2)';
+}
 
 const pushPopupTitle =
     document.getElementById('tc-push-popup-title');
@@ -1006,7 +1049,7 @@ function handleTechcenterNotification(data) {
     // Save to the existing logged-in user's Alerts inbox.
     const savedNotification = addNotification(notification);
 
-    if (!savedNotification) return;
+        if (!savedNotification) return;
 
     updateNotificationCount();
 
@@ -1050,16 +1093,20 @@ showNextQueuedNotification();
     ====================================== */
 
     document.querySelectorAll('#flash-container .flash-message').forEach(function (element) {
-        const message = element.textContent.trim();
+    const message = element.textContent.trim();
 
-        if (!message) return;
+    if (!message) return;
 
-        addNotification({
-            title: 'Portal notification',
-            message: message,
-            type: 'django-message'
-        });
+    const saved = addNotification({
+        title: 'Portal notification',
+        message: message,
+        type: 'django-message'
     });
+
+    if (saved) {
+        enqueuePushNotification(saved.id);
+    }
+});
      
     updateNotificationCount();
 
