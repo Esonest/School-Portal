@@ -1093,6 +1093,52 @@ function handleTechcenterNotification(data) {
 // Register the central handler.
 window.__tcHandleNotification = handleTechcenterNotification;
 
+
+/* ==========================================
+   LOAD PORTAL ANNOUNCEMENTS INTO ALERTS
+   Runs when the student reaches Portal Selection.
+========================================== */
+
+(function loadPortalAnnouncementsIntoAlerts() {
+
+    const announcementElement = document.getElementById(
+        'tc-portal-announcements'
+    );
+
+    if (!announcementElement) return;
+
+    try {
+        const announcements = JSON.parse(
+            announcementElement.textContent || '[]'
+        );
+
+        if (!Array.isArray(announcements)) return;
+
+        announcements.forEach(function (announcement) {
+
+            if (!announcement || !announcement.id) return;
+
+            handleTechcenterNotification({
+                id: announcement.id,
+                title: announcement.title,
+                message: announcement.message,
+                date: announcement.date,
+                type: 'announcement',
+                url: announcement.url || ''
+            });
+
+        });
+
+    } catch (error) {
+        console.error(
+            'TECHCENTER: Could not load portal announcements:',
+            error
+        );
+    }
+
+})();
+
+
 // Process notifications that arrived before the inbox was ready.
 pendingInboxNotifications
     .splice(0)

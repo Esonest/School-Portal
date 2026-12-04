@@ -11,6 +11,7 @@ from django.core.exceptions import PermissionDenied
 from django.urls import reverse, NoReverseMatch
 from django.utils import timezone
 from django.http import JsonResponse
+from students.services.announcement_service import get_announcement_recipients
 
 from students.models import Announcement, Student
 from .models import School, ContactMessage, DemoBooking, Subscriber
@@ -18,10 +19,13 @@ from .contact_email import send_contact_email
 from .demo_email import send_demo_notification
 
 import time
+from django.db.models import Q
+
 
 @login_required
 def portal_selection(request):
     user = request.user
+
     if getattr(user, 'is_deleted', False):
         logout(request)
         messages.error(request, "Your account has been deleted.")
@@ -32,10 +36,12 @@ def portal_selection(request):
         logout(request)
         messages.error(request, "Your profile is missing. Contact admin.")
         return redirect('accounts:login')
+
     if user.role == 'student' and not hasattr(user, 'student_profile'):
         logout(request)
         messages.error(request, "Your profile is missing. Contact admin.")
         return redirect('accounts:login')
+
     if user.role == 'schooladmin' and not hasattr(user, 'school_admin_profile'):
         logout(request)
         messages.error(request, "Your profile is missing. Contact admin.")
@@ -45,32 +51,71 @@ def portal_selection(request):
 
     if hasattr(user, 'teacher_profile') or user.role == 'teacher':
         roles.append('teacher')
+
     if hasattr(user, 'student_profile') or user.role == 'student':
         roles.append('student')
+
     if user.role == 'schooladmin':
         roles.append('schooladmin')
+
     if user.role == 'superadmin':
         roles.append('superadmin')
+
     if user.role == 'accountant':
         roles.append('accountant')
 
-    active_announcements = Announcement.objects.filter(
-        school=request.user.school,
-        is_active=True,
-        publish_date__lte=timezone.now(),
-        send_channels__contains=["portal"]
-    ).exclude(
-        expiry_date__lt=timezone.now()
-    ).order_by("-publish_date")    
+    # =====================================================
+    # STUDENT-SPECIFIC PORTAL ANNOUNCEMENTS
+    # =====================================================
 
+    announcements = []
+    announcement_notifications = []
+
+    if user.role == 'student':
+        student = user.student_profile
+        now = timezone.now()
+
+        active_announcements = Announcement.objects.filter(
+            school=student.school,
+            is_active=True,
+            publish_date__lte=now,
+            send_channels__contains=["portal"]
+        ).filter(
+            Q(expiry_date__isnull=True) | Q(expiry_date__gte=now)
+        ).order_by('-publish_date')
+
+        for announcement in active_announcements:
+
+            # Respect the existing school/class/student targeting rules.
+            recipients = get_announcement_recipients(announcement)
+
+            if not recipients.filter(pk=student.pk).exists():
+                continue
+
+            announcements.append(announcement)
+
+            announcement_notifications.append({
+                "id": f"announcement-{announcement.pk}",
+                "title": announcement.title,
+                "message": announcement.message,
+                "date": announcement.publish_date.isoformat(),
+                "type": "announcement",
+                "url": ""
+            })
 
     context = {
         'roles': roles,
-        "announcements": active_announcements,
-        
+        'school': getattr(user, 'school', None),
+        'announcements': announcements,
+        'announcement_notifications': announcement_notifications,
     }
 
-    return render(request, 'accounts/portal_selection.html', context)
+    return render(
+        request,
+        'accounts/portal_selection.html',
+        context
+    )
+
 
     
      

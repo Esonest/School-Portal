@@ -1,39 +1,38 @@
+
+from django.db.models import Q
 from students.models import Student
 
 
-from django.db.models import Q
-
-
-def get_announcement_recipients(
-    announcement
-):
+def get_announcement_recipients(announcement):
 
     students = Student.objects.filter(
         school=announcement.school,
         is_active=True
     )
 
-    if "all" in announcement.targets:
+    targets = announcement.targets or []
+
+    if "all" in targets:
         return students.distinct()
 
     filters = Q()
 
-    if "class" in announcement.targets:
+    if "class" in targets:
         filters |= Q(
-            school_class__in=
-            announcement.school_classes.all()
+            school_class__in=announcement.school_classes.all()
         )
 
-    if "student" in announcement.targets:
+    if "student" in targets:
         filters |= Q(
-            id__in=
-            announcement.students.values_list(
+            id__in=announcement.students.values_list(
                 "id",
                 flat=True
             )
         )
 
-    if filters:
-        students = students.filter(filters)
+    # Do not accidentally send teacher-only or untargeted
+    # announcements to every student.
+    if not filters:
+        return students.none()
 
-    return students.distinct()
+    return students.filter(filters).distinct()
