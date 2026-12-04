@@ -60,7 +60,12 @@ function saveGuestNotification(data) {
     }
 }
 
+
 function showGuestPushPopup(data) {
+    if (localStorage.getItem('tc_guest_popup_alerts_enabled') === 'false') {
+        return;
+    }
+
     let popup = document.getElementById('tc-guest-push-popup');
 
     if (!popup) {
@@ -68,27 +73,41 @@ function showGuestPushPopup(data) {
         popup.id = 'tc-guest-push-popup';
         popup.setAttribute('role', 'alertdialog');
         popup.setAttribute('aria-live', 'polite');
+
         popup.style.cssText = `
-            position:fixed;top:max(18px,env(safe-area-inset-top));
-            left:12px;right:12px;z-index:2147483647;overflow:hidden;
-            border-radius:22px;background:#fff;color:#0f2341;
+            position:fixed;
+            top:max(18px,env(safe-area-inset-top));
+            left:12px;
+            right:12px;
+            z-index:2147483647;
+            overflow:hidden;
+            border-radius:22px;
+            background:#fff;
+            color:#0f2341;
             box-shadow:0 14px 42px rgba(2,12,30,.32);
             font-family:Arial,sans-serif;
         `;
 
         const header = document.createElement('div');
-        header.style.cssText = `display:flex;align-items:center;gap:14px;padding:18px 20px;
-            color:#fff;background:linear-gradient(110deg,#005bbb,#692dbe,#e16923);`;
+        header.style.cssText = `
+            display:flex;
+            align-items:center;
+            gap:14px;
+            padding:18px 20px;
+            color:#fff;
+            background:linear-gradient(110deg,#005bbb,#692dbe,#e16923);
+        `;
 
         const icon = document.createElement('span');
         icon.textContent = '🔔';
-        icon.style.cssText = 'font-size:28px;';
+        icon.style.fontSize = '28px';
 
         const brand = document.createElement('div');
 
         const brandTitle = document.createElement('strong');
         brandTitle.textContent = 'TECHCENTER SCHOOL PORTAL';
-        brandTitle.style.cssText = 'display:block;font-size:11px;letter-spacing:.7px;';
+        brandTitle.style.cssText =
+            'display:block;font-size:11px;letter-spacing:.7px;';
 
         const subtitle = document.createElement('div');
         subtitle.textContent = 'You have a new notification';
@@ -102,30 +121,86 @@ function showGuestPushPopup(data) {
 
         const heading = document.createElement('strong');
         heading.id = 'tc-guest-push-title';
-        heading.style.cssText = 'display:block;font-size:19px;line-height:1.4;color:#0f2341;';
+        heading.style.cssText =
+            'display:block;font-size:19px;line-height:1.4;color:#0f2341;';
 
         const message = document.createElement('div');
         message.id = 'tc-guest-push-message';
-        message.style.cssText = 'font-size:14px;line-height:1.65;color:#415066;white-space:pre-wrap;overflow-wrap:anywhere;margin-top:10px;max-height:42vh;overflow:auto;';
+        message.style.cssText = `
+            font-size:14px;
+            line-height:1.65;
+            color:#415066;
+            white-space:pre-wrap;
+            overflow-wrap:anywhere;
+            margin-top:10px;
+            max-height:42vh;
+            overflow:auto;
+        `;
 
         content.append(heading, message);
 
         const footer = document.createElement('div');
-        footer.style.cssText = 'display:flex;justify-content:flex-end;padding:10px 20px 20px;';
+        footer.style.cssText = `
+            display:flex;
+            align-items:center;
+            justify-content:space-between;
+            gap:10px;
+            padding:10px 20px 20px;
+        `;
+
+        const toggle = document.createElement('button');
+        toggle.type = 'button';
+        toggle.id = 'tc-guest-alert-toggle';
+
+        toggle.style.cssText = `
+            border:1px solid #d7e0ed;
+            border-radius:10px;
+            padding:9px 11px;
+            background:#f4f7fb;
+            color:#24364d;
+            font-size:11px;
+            font-weight:700;
+        `;
 
         const close = document.createElement('button');
         close.type = 'button';
         close.textContent = 'GOT IT';
-        close.style.cssText = `min-width:125px;min-height:46px;border:0;border-radius:12px;
-            padding:10px 20px;background:linear-gradient(110deg,#005bbb,#4b41be);
-            color:#fff;font-size:13px;font-weight:800;letter-spacing:.5px;`;
+
+        close.style.cssText = `
+            min-width:110px;
+            min-height:46px;
+            border:0;
+            border-radius:12px;
+            padding:10px 20px;
+            background:linear-gradient(110deg,#005bbb,#4b41be);
+            color:#fff;
+            font-size:13px;
+            font-weight:800;
+            letter-spacing:.5px;
+        `;
+
+        toggle.addEventListener('click', function (event) {
+            event.preventDefault();
+            event.stopPropagation();
+
+            const enabled =
+                localStorage.getItem('tc_guest_popup_alerts_enabled') !== 'false';
+
+            localStorage.setItem(
+                'tc_guest_popup_alerts_enabled',
+                String(!enabled)
+            );
+
+            updateGuestAlertToggle();
+        });
 
         close.addEventListener('click', function () {
             popup.remove();
         });
 
-        footer.appendChild(close);
+        footer.append(toggle, close);
         popup.append(header, content, footer);
+
         document.body.appendChild(popup);
     }
 
@@ -134,22 +209,54 @@ function showGuestPushPopup(data) {
 
     document.getElementById('tc-guest-push-message').textContent =
         data.message || data.body || data.text || '';
+
+    updateGuestAlertToggle();
 }
+
+function updateGuestAlertToggle() {
+    const toggle = document.getElementById('tc-guest-alert-toggle');
+
+    if (!toggle) return;
+
+    const enabled =
+        localStorage.getItem('tc_guest_popup_alerts_enabled') !== 'false';
+
+    toggle.textContent = enabled
+        ? 'Pop-up alerts: ON'
+        : 'Pop-up alerts: OFF';
+}
+
+
 
 function receiveTechcenterNotification(data) {
     if (!data || typeof data !== 'object') return;
 
+    // Normalise the notification received from Android/Firebase.
+    const notification = {
+        ...data,
+        title: data.title || data.subject || 'TECHCENTER Notification',
+        message: data.message || data.body || data.text || '',
+        date: data.date || data.timestamp || new Date().toISOString(),
+        type: data.type || 'announcement',
+        url: data.url || ''
+    };
+
     if (hasInbox) {
+        // Authenticated user: save to the central Alerts inbox.
         if (inboxAddNotification) {
-            handleTechcenterNotification(data);
+            handleTechcenterNotification(notification);
         } else {
-            pendingInboxNotifications.push(data);
+            pendingInboxNotifications.push(notification);
         }
     } else {
-        saveGuestNotification(data);
-        showGuestPushPopup(data);
+        // Login/guest page: save until the user logs in.
+        saveGuestNotification(notification);
+
+        // Show the popup only when guest pop-ups are enabled.
+        showGuestPushPopup(notification);
     }
 }
+
 
 // Make the notification receiver available immediately,
 // including on the login page.
@@ -354,8 +461,12 @@ function migrateGuestNotifications() {
 
         guestItems.forEach(function (guestItem) {
             const duplicate = currentItems.some(function (item) {
-                return (                  );
-            });
+    return (
+        (guestItem.id && item.id === guestItem.id) ||
+        (guestItem.sourceId &&
+            item.sourceId === guestItem.sourceId)
+    );
+});
 
             if (duplicate) return;
 
