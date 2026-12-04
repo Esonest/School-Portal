@@ -2908,7 +2908,16 @@ from collections import defaultdict
 from django.db.models import Sum, F, Q, Count
 
 
-def build_student_result_context(student, term, session, exam_class, shared_cache=None):
+def build_student_result_context(
+    student,
+    term,
+    session,
+    exam_class,
+    shared_cache=None,
+    include_qr=True,
+    include_attendance=True,
+    include_next_term=True,
+):
     """
     Build the context for a student's result for a specific term and session only.
     NO fallback to another session.
@@ -3192,11 +3201,14 @@ def build_student_result_context(student, term, session, exam_class, shared_cach
     # -------------------------------------------------
     # Next term date
     # -------------------------------------------------
-    next_term_begins = get_next_term_begins(
-        school=school,
-        session=session,
-        term=term
-    )
+    next_term_begins = None
+
+    if include_next_term:
+        next_term_begins = get_next_term_begins(
+            school=school,
+            session=session,
+            term=term
+        )
 
     # -------------------------------------------------
     # Psychomotor and affective records
@@ -3217,6 +3229,11 @@ def build_student_result_context(student, term, session, exam_class, shared_cach
     # Result comments
     # Preserve the existing locking and update logic.
     # -------------------------------------------------
+        # -------------------------------------------------
+    # Result comments
+    # Generate new comments only when the average
+    # moves into a different grade band.
+    # -------------------------------------------------
     result_comment = ResultComment.objects.filter(
         student=student,
         term=term,
@@ -3225,8 +3242,9 @@ def build_student_result_context(student, term, session, exam_class, shared_cach
 
     final_grade = get_cached_grade(avg)
 
-    if not result_comment or not result_comment.is_locked:
+    if not result_comment:
 
+        # No existing comments: generate them once.
         principal_comment = get_random_comment(
             school=school,
             student=student,
@@ -3245,19 +3263,68 @@ def build_student_result_context(student, term, session, exam_class, shared_cach
             comment_type="teacher",
         )
 
-        ResultComment.objects.update_or_create(
+        ResultComment.objects.create(
             student=student,
+            school=school,
             term=term,
             session=session,
-            defaults={
-                "school": school,
-                "principal_comment": principal_comment,
-                "teacher_comment": teacher_comment,
-                "is_locked": False,
-            }
+            grade_band=final_grade,
+            principal_comment=principal_comment,
+            teacher_comment=teacher_comment,
+            is_locked=False,
         )
 
+    elif result_comment.is_locked:
+
+        # Locked comments must never change automatically.
+        principal_comment = result_comment.principal_comment
+        teacher_comment = result_comment.teacher_comment
+
+    elif not result_comment.grade_band:
+
+        # Existing comments from before this update:
+        # preserve them and record their current grade.
+        result_comment.grade_band = final_grade
+        result_comment.save(update_fields=["grade_band"])
+
+        principal_comment = result_comment.principal_comment
+        teacher_comment = result_comment.teacher_comment
+
+    elif result_comment.grade_band != final_grade:
+
+        # The student's average has moved into another
+        # configured grade band. Generate new comments.
+        principal_comment = get_random_comment(
+            school=school,
+            student=student,
+            grade=final_grade,
+            term=term,
+            session=session,
+            comment_type="principal",
+        )
+
+        teacher_comment = get_random_comment(
+            school=school,
+            student=student,
+            grade=final_grade,
+            term=term,
+            session=session,
+            comment_type="teacher",
+        )
+
+        result_comment.grade_band = final_grade
+        result_comment.principal_comment = principal_comment
+        result_comment.teacher_comment = teacher_comment
+
+        result_comment.save(update_fields=[
+            "grade_band",
+            "principal_comment",
+            "teacher_comment",
+        ])
+
     else:
+
+        # Same grade band: reuse the existing comments.
         principal_comment = result_comment.principal_comment
         teacher_comment = result_comment.teacher_comment
 
@@ -3265,36 +3332,40 @@ def build_student_result_context(student, term, session, exam_class, shared_cach
     # Result verification
     # Preserve existing verification behaviour.
     # -------------------------------------------------
-    verification_obj = (
-        ResultVerification.objects
-        .filter(student=student)
-        .first()
-    )
+    qr_data_uri = None
 
-    if not verification_obj:
-        verification_obj = ResultVerification.objects.create(
-            student=student,
-            valid=True
+    if include_qr:
+
+        verification_obj = (
+            ResultVerification.objects
+            .filter(student=student)
+            .first()
         )
 
-    base = getattr(
-        settings,
-        "SITE_URL",
-        "https://techcenter-p2au.onrender.com"
-    )
+        if not verification_obj:
+            verification_obj = ResultVerification.objects.create(
+                student=student,
+                valid=True
+            )
 
-    verify_url = (
-        f"{base}/results/verify/{student.admission_no}/"
-        f"?token={verification_obj.verification_token}"
-        f"&view=term"
-        f"&term={term}"
-        f"&session={session}"
-    )
+        base = getattr(
+            settings,
+            "SITE_URL",
+            "https://techcenter-p2au.onrender.com"
+        )
 
-    qr_data_uri = _generate_qr_data_uri(
-        verify_url,
-        box_size=6
-    )
+        verify_url = (
+            f"{base}/results/verify/{student.admission_no}/"
+            f"?token={verification_obj.verification_token}"
+            f"&view=term"
+            f"&term={term}"
+            f"&session={session}"
+        )
+
+        qr_data_uri = _generate_qr_data_uri(
+            verify_url,
+            box_size=6
+        )
 
     # -------------------------------------------------
     # School images and signatures
@@ -3315,25 +3386,31 @@ def build_student_result_context(student, term, session, exam_class, shared_cach
     # Attendance
     # One aggregation query instead of two count queries.
     # -------------------------------------------------
-    attendance_data = Attendance.objects.filter(
-        student=student,
-        term=term,
-        session=session
-    ).aggregate(
-        total_days=Count("id"),
-        present_days=Count(
-            "id",
-            filter=Q(status="present")
+    total_days = 0
+    present_days = 0
+    attendance_percent = 0
+
+    if include_attendance:
+
+        attendance_data = Attendance.objects.filter(
+            student=student,
+            term=term,
+            session=session
+        ).aggregate(
+            total_days=Count("id"),
+            present_days=Count(
+                "id",
+                filter=Q(status="present")
+            )
         )
-    )
 
-    total_days = attendance_data["total_days"] or 0
-    present_days = attendance_data["present_days"] or 0
+        total_days = attendance_data["total_days"] or 0
+        present_days = attendance_data["present_days"] or 0
 
-    attendance_percent = (
-        round((present_days / total_days) * 100, 1)
-        if total_days else 0
-    )
+        attendance_percent = (
+            round((present_days / total_days) * 100, 1)
+            if total_days else 0
+        )
 
     # -------------------------------------------------
     # Return the existing result context
@@ -3780,12 +3857,16 @@ def build_cumulative_result_context(student, session=None):
     overall_avg_grade = grade_from_score_dynamic(avg_total, student.school)
 
     result_comment = ResultComment.objects.filter(
-        student=student, term='CUMU', session=current_session
+        student=student,
+        term='CUMU',
+        session=current_session
     ).first()
 
     final_grade = grade_from_score_dynamic(avg_total, school)
 
-    if not result_comment or not result_comment.is_locked:
+    if not result_comment:
+
+        # First cumulative result: generate comments.
         principal_comment = get_random_comment(
             school=school,
             student=student,
@@ -3794,6 +3875,7 @@ def build_cumulative_result_context(student, session=None):
             session=current_session,
             comment_type='principal'
         )
+
         teacher_comment = get_random_comment(
             school=school,
             student=student,
@@ -3803,18 +3885,66 @@ def build_cumulative_result_context(student, session=None):
             comment_type='teacher'
         )
 
-        ResultComment.objects.update_or_create(
+        ResultComment.objects.create(
             student=student,
+            school=school,
             term='CUMU',
             session=current_session,
-            defaults={
-                'school': school,
-                'principal_comment': principal_comment,
-                'teacher_comment': teacher_comment,
-                'is_locked': False
-            }
+            grade_band=final_grade,
+            principal_comment=principal_comment,
+            teacher_comment=teacher_comment,
+            is_locked=False
         )
+
+    elif result_comment.is_locked:
+
+        # Never automatically change locked comments.
+        principal_comment = result_comment.principal_comment
+        teacher_comment = result_comment.teacher_comment
+
+    elif not result_comment.grade_band:
+
+        # Preserve existing comments created before this update.
+        result_comment.grade_band = final_grade
+        result_comment.save(update_fields=['grade_band'])
+
+        principal_comment = result_comment.principal_comment
+        teacher_comment = result_comment.teacher_comment
+
+    elif result_comment.grade_band != final_grade:
+
+        # Cumulative average has moved into another grade band.
+        principal_comment = get_random_comment(
+            school=school,
+            student=student,
+            grade=final_grade,
+            term='CUMU',
+            session=current_session,
+            comment_type='principal'
+        )
+
+        teacher_comment = get_random_comment(
+            school=school,
+            student=student,
+            grade=final_grade,
+            term='CUMU',
+            session=current_session,
+            comment_type='teacher'
+        )
+
+        result_comment.grade_band = final_grade
+        result_comment.principal_comment = principal_comment
+        result_comment.teacher_comment = teacher_comment
+
+        result_comment.save(update_fields=[
+            'grade_band',
+            'principal_comment',
+            'teacher_comment'
+        ])
+
     else:
+
+        # Same cumulative grade: retain existing comments.
         principal_comment = result_comment.principal_comment
         teacher_comment = result_comment.teacher_comment
 
@@ -4568,6 +4698,9 @@ def bulk_class_cumulative_results_view(request, school_id, class_id):
 
     results = []
 
+    # Reuse class-level data across all students.
+    shared_cache = {}
+
     for student in students:
         # 🔹 Find class the student was in during this session
         # First, check if there is a promotion in this session
@@ -4596,7 +4729,11 @@ def bulk_class_cumulative_results_view(request, school_id, class_id):
             continue
 
     # Build cumulative result context as before
-        ctx = build_cumulative_result_context(student, session)
+        ctx = build_cumulative_result_context(
+            student,
+            session,
+            shared_cache=shared_cache
+        )
 
     # Ensure exam_class in context matches historical/current class
         ctx["exam_class"] = exam_class

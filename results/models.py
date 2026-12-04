@@ -254,6 +254,7 @@ class ResultComment(models.Model):
     term = models.CharField(max_length=5)
     session = models.CharField(max_length=20)
     is_locked = models.BooleanField(default=False)
+    grade_band = models.CharField(max_length=2, null=True, blank=True)
     principal_comment = models.TextField()
     teacher_comment = models.TextField()
     date_created = models.DateTimeField(auto_now_add=True)
