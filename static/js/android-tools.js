@@ -32,19 +32,21 @@ function saveGuestNotification(data) {
 
         const sourceId = data.id || data.notification_id || '';
 
-if (
-    sourceId &&
-    items.some(item => item.sourceId === String(sourceId))
-) {
-    return;
-}
+        if (
+            sourceId &&
+            items.some(item => item.sourceId === String(sourceId))
+        ) {
+            return;
+        }
 
         items.unshift({
+            id: 'tc_guest_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8),
             sourceId: sourceId ? String(sourceId) : '',
             title: title,
             message: message,
             date: data.date || data.timestamp || new Date().toISOString(),
             type: data.type || 'announcement',
+            url: data.url || '',
             read: false
         });
 
@@ -52,34 +54,6 @@ if (
             GUEST_NOTIFICATION_KEY,
             JSON.stringify(items.slice(0, 200))
         );
-
-        const savedCheck = JSON.parse(
-    localStorage.getItem(GUEST_NOTIFICATION_KEY) || '[]'
-);
-
-let status = document.getElementById('tc-guest-save-check');
-
-if (!status) {
-    status = document.createElement('div');
-    status.id = 'tc-guest-save-check';
-    status.style.cssText = `
-        position:fixed;
-        top:10px;
-        left:10px;
-        right:10px;
-        z-index:2147483647;
-        background:#14532d;
-        color:white;
-        padding:14px;
-        border-radius:10px;
-        font-size:13px;
-    `;
-    document.body.appendChild(status);
-}
-
-status.textContent =
-    'Guest notification saved. Stored notifications: ' +
-    savedCheck.length;
 
     } catch (error) {
         console.error('Could not save guest notification:', error);
@@ -90,50 +64,76 @@ function showGuestPushPopup(data) {
     let popup = document.getElementById('tc-guest-push-popup');
 
     if (!popup) {
-        popup = document.createElement('div');
+        popup = document.createElement('section');
         popup.id = 'tc-guest-push-popup';
-
+        popup.setAttribute('role', 'alertdialog');
+        popup.setAttribute('aria-live', 'polite');
         popup.style.cssText = `
-            position:fixed;
-            top:max(15px, env(safe-area-inset-top));
-            left:12px;
-            right:12px;
-            z-index:2147483647;
-            background:#0f172a;
-            color:white;
-            padding:18px;
-            border-radius:14px;
-            box-shadow:0 8px 30px rgba(0,0,0,.4);
+            position:fixed;top:max(18px,env(safe-area-inset-top));
+            left:12px;right:12px;z-index:2147483647;overflow:hidden;
+            border-radius:22px;background:#fff;color:#0f2341;
+            box-shadow:0 14px 42px rgba(2,12,30,.32);
             font-family:Arial,sans-serif;
         `;
 
+        const header = document.createElement('div');
+        header.style.cssText = `display:flex;align-items:center;gap:14px;padding:18px 20px;
+            color:#fff;background:linear-gradient(110deg,#005bbb,#692dbe,#e16923);`;
+
+        const icon = document.createElement('span');
+        icon.textContent = '🔔';
+        icon.style.cssText = 'font-size:28px;';
+
+        const brand = document.createElement('div');
+
+        const brandTitle = document.createElement('strong');
+        brandTitle.textContent = 'TECHCENTER SCHOOL PORTAL';
+        brandTitle.style.cssText = 'display:block;font-size:11px;letter-spacing:.7px;';
+
+        const subtitle = document.createElement('div');
+        subtitle.textContent = 'You have a new notification';
+        subtitle.style.cssText = 'font-size:13px;margin-top:5px;';
+
+        brand.append(brandTitle, subtitle);
+        header.append(icon, brand);
+
+        const content = document.createElement('div');
+        content.style.cssText = 'padding:20px 22px 10px;';
+
         const heading = document.createElement('strong');
         heading.id = 'tc-guest-push-title';
-        heading.style.cssText = 'display:block;font-size:16px;margin-bottom:9px;';
+        heading.style.cssText = 'display:block;font-size:19px;line-height:1.4;color:#0f2341;';
 
         const message = document.createElement('div');
         message.id = 'tc-guest-push-message';
-        message.style.cssText =
-            'font-size:14px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere;';
+        message.style.cssText = 'font-size:14px;line-height:1.65;color:#415066;white-space:pre-wrap;overflow-wrap:anywhere;margin-top:10px;max-height:42vh;overflow:auto;';
+
+        content.append(heading, message);
+
+        const footer = document.createElement('div');
+        footer.style.cssText = 'display:flex;justify-content:flex-end;padding:10px 20px 20px;';
 
         const close = document.createElement('button');
-        close.textContent = 'Close';
-        close.style.cssText =
-            'margin-top:14px;padding:9px 18px;border-radius:8px;background:#2563eb;color:white;font-weight:bold;';
+        close.type = 'button';
+        close.textContent = 'GOT IT';
+        close.style.cssText = `min-width:125px;min-height:46px;border:0;border-radius:12px;
+            padding:10px 20px;background:linear-gradient(110deg,#005bbb,#4b41be);
+            color:#fff;font-size:13px;font-weight:800;letter-spacing:.5px;`;
 
         close.addEventListener('click', function () {
             popup.remove();
         });
 
-        popup.append(heading, message, close);
+        footer.appendChild(close);
+        popup.append(header, content, footer);
         document.body.appendChild(popup);
     }
 
     document.getElementById('tc-guest-push-title').textContent =
-        data.title || 'TECHCENTER Notification';
+        data.title || data.subject || 'TECHCENTER Notification';
 
     document.getElementById('tc-guest-push-message').textContent =
-        data.message || data.body || '';
+        data.message || data.body || data.text || '';
 }
 
 function receiveTechcenterNotification(data) {
@@ -156,6 +156,12 @@ function receiveTechcenterNotification(data) {
 window.__tcReceiveNotification = receiveTechcenterNotification;
 window.__tcNotificationReceiverReady = true;
 
+// MainActivity dispatches this event when Firebase delivers a push while
+// the WebView is open. Listen to the exact event emitted by the existing app.
+window.addEventListener('techcenter:notification', function (event) {
+    const payload = event && event.detail;
+    if (payload) receiveTechcenterNotification(payload);
+});
 
 // Restore notifications received before android-tools.js loaded.
 const PENDING_PUSH_KEY = 'tc_android_pending_push_notifications';
@@ -191,7 +197,7 @@ if (!root.classList.contains('techcenter-android-app')) return;
 // Login pages have no authenticated toolbar.
 if (!toolbar) return;
 
-    /* ======================================
+/* ======================================
    DARK MODE
 ====================================== */
 
@@ -224,38 +230,37 @@ if (darkButton) {
 
 applyDarkMode();
 
+/* ======================================
+   PAGE ZOOM: 80% TO 150%
+====================================== */
 
-    /* ======================================
-       PAGE ZOOM: 80% TO 150%
-    ====================================== */
-
-    const zoomContent =
+const zoomContent =
     document.getElementById('android-zoom-content');
 
 const isLoginPage = document.body.classList.contains('login-layout');
-    const zoomIn = document.getElementById('android-zoom-in');
-    const zoomOut = document.getElementById('android-zoom-out');
-    const zoomLevel = document.getElementById('android-zoom-level');
+const zoomIn = document.getElementById('android-zoom-in');
+const zoomOut = document.getElementById('android-zoom-out');
+const zoomLevel = document.getElementById('android-zoom-level');
 
-    let zoom = parseFloat(localStorage.getItem('tc_android_zoom') || '1');
+let zoom = parseFloat(localStorage.getItem('tc_android_zoom') || '1');
 
-    if (!Number.isFinite(zoom)) zoom = 1;
+if (!Number.isFinite(zoom)) zoom = 1;
 
-    function applyZoom() {
-        zoom = Math.max(0.8, Math.min(1.5, zoom));
+function applyZoom() {
+    zoom = Math.max(0.8, Math.min(1.5, zoom));
 
-        if (zoomContent && !isLoginPage) {
-    zoomContent.style.zoom = String(zoom);
-}
-
-       if (zoomLevel) {
-    zoomLevel.textContent = Math.round(zoom * 100) + '%';
-}
-
-        localStorage.setItem('tc_android_zoom', String(zoom));
+    if (zoomContent && !isLoginPage) {
+        zoomContent.style.zoom = String(zoom);
     }
 
-   if (zoomIn) {
+    if (zoomLevel) {
+        zoomLevel.textContent = Math.round(zoom * 100) + '%';
+    }
+
+    localStorage.setItem('tc_android_zoom', String(zoom));
+}
+
+if (zoomIn) {
     zoomIn.addEventListener('click', function () {
         zoom = Math.round((zoom + 0.1) * 10) / 10;
         applyZoom();
@@ -269,14 +274,13 @@ if (zoomOut) {
     });
 }
 
-    applyZoom();
+applyZoom();
 
+/* ======================================
+   NOTIFICATION STORAGE
+====================================== */
 
-    /* ======================================
-       NOTIFICATION STORAGE
-    ====================================== */
-
-    const GUEST_STORAGE_KEY = 'tc_android_notification_history_guest';
+const GUEST_STORAGE_KEY = 'tc_android_notification_history_guest';
 
 const currentUserId = androidUser?.dataset.userId || '';
 
@@ -285,53 +289,57 @@ const STORAGE_KEY = (currentSchool && currentRole && currentUserId)
       currentSchool + '_' + currentRole + '_' + currentUserId
     : GUEST_STORAGE_KEY;
 
-    // Shared list of guest notifications migrated into this account.
+// This switch controls in-app pop-up cards only. Notifications remain saved
+// in Alerts when the user switches pop-ups off.
+const IN_APP_ALERTS_KEY = STORAGE_KEY + '_in_app_alerts_enabled';
+let inAppAlertsEnabled = localStorage.getItem(IN_APP_ALERTS_KEY) !== 'false';
+
+// Shared list of guest notifications migrated into this account.
 const migratedNotificationIds = [];
 
-    
-    const notificationButton = document.getElementById('android-notification-button');
-    const notificationCount = document.getElementById('android-notification-count');
+const notificationButton = document.getElementById('android-notification-button');
+const notificationCount = document.getElementById('android-notification-count');
 
-    const overlay = document.getElementById('android-notification-overlay');
-    const closeButton = document.getElementById('android-notification-close');
+const overlay = document.getElementById('android-notification-overlay');
+const closeButton = document.getElementById('android-notification-close');
 
-    const list = document.getElementById('android-notification-list');
-    const empty = document.getElementById('android-notification-empty');
-    const summary = document.getElementById('android-notification-summary');
+const list = document.getElementById('android-notification-list');
+const empty = document.getElementById('android-notification-empty');
+const summary = document.getElementById('android-notification-summary');
 
-    const markAllButton = document.getElementById('android-mark-all-read');
-    const clearButton = document.getElementById('android-clear-notifications');
+const markAllButton = document.getElementById('android-mark-all-read');
+const clearButton = document.getElementById('android-clear-notifications');
 
-    const detail = document.getElementById('android-notification-detail');
-    const detailTitle = document.getElementById('android-detail-title');
-    const detailDate = document.getElementById('android-detail-date');
-    const detailMessage = document.getElementById('android-detail-message');
-    const detailLink = document.getElementById('android-detail-link');
-    const backButton = document.getElementById('android-notification-back');
+const detail = document.getElementById('android-notification-detail');
+const detailTitle = document.getElementById('android-detail-title');
+const detailDate = document.getElementById('android-detail-date');
+const detailMessage = document.getElementById('android-detail-message');
+const detailLink = document.getElementById('android-detail-link');
+const backButton = document.getElementById('android-notification-back');
 
-    function loadNotifications() {
-        try {
-            const data = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
-            return Array.isArray(data) ? data : [];
-        } catch (error) {
-            console.error('Unable to read notification history:', error);
-            return [];
-        }
+function loadNotifications() {
+    try {
+        const data = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+        return Array.isArray(data) ? data : [];
+    } catch (error) {
+        console.error('Unable to read notification history:', error);
+        return [];
     }
+}
 
-    function saveNotifications(items) {
-        // Keep the latest 200 notifications.
-        items = items.slice(0, 200);
+function saveNotifications(items) {
+    // Keep the latest 200 notifications.
+    items = items.slice(0, 200);
 
-        try {
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
-        } catch (error) {
-            console.error('Unable to save notification history:', error);
-        }
+    try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+    } catch (error) {
+        console.error('Unable to save notification history:', error);
     }
+}
 
 function migrateGuestNotifications() {
-    
+
     // Migrate only after a specific user has logged in.
     if (!currentSchool || !currentRole || !currentUserId) return;
 
@@ -346,30 +354,27 @@ function migrateGuestNotifications() {
 
         guestItems.forEach(function (guestItem) {
             const duplicate = currentItems.some(function (item) {
-                return (
-                    guestItem.sourceId &&
-                    item.sourceId === guestItem.sourceId
-                );
+                return (                  );
             });
 
             if (duplicate) return;
 
             const migratedItem = {
-    id: guestItem.id ||
-        'tc_migrated_' + Date.now() + '_' +
-        Math.random().toString(36).slice(2, 8),
+                id: guestItem.id ||
+                    'tc_migrated_' + Date.now() + '_' +
+                    Math.random().toString(36).slice(2, 8),
 
-    sourceId: guestItem.sourceId || '',
-    title: guestItem.title || 'TECHCENTER Announcement',
-    message: guestItem.message || '',
-    date: guestItem.date || new Date().toISOString(),
-    type: guestItem.type || 'announcement',
-    url: guestItem.url || '',
-    read: !!guestItem.read
-};
+                sourceId: guestItem.sourceId || '',
+                title: guestItem.title || 'TECHCENTER Announcement',
+                message: guestItem.message || '',
+                date: guestItem.date || new Date().toISOString(),
+                type: guestItem.type || 'announcement',
+                url: guestItem.url || '',
+                read: !!guestItem.read
+            };
 
-currentItems.push(migratedItem);
-migratedNotificationIds.push(migratedItem.id);
+            currentItems.push(migratedItem);
+            migratedNotificationIds.push(migratedItem.id);
         });
 
         currentItems.sort(function (a, b) {
@@ -384,11 +389,11 @@ migratedNotificationIds.push(migratedItem.id);
     }
 }
 
-    function escapeNotificationText(value) {
-        return String(value == null ? '' : value);
-    }
+function escapeNotificationText(value) {
+    return String(value == null ? '' : value);
+}
 
-    function updateNotificationCount() {
+function updateNotificationCount() {
     const items = loadNotifications();
     const unread = items.filter(item => !item.read).length;
 
@@ -405,8 +410,7 @@ migratedNotificationIds.push(migratedItem.id);
     }
 }
 
-    function addNotification(data) {
-
+function addNotification(data) {
     if (!data || typeof data !== 'object') return null;
 
     const title = String(
@@ -424,43 +428,35 @@ migratedNotificationIds.push(migratedItem.id);
     // Prevent duplicate notifications.
     const sourceId = data.id || data.notification_id || '';
 
-if (sourceId) {
-    const existing = items.find(function (item) {
-        return item.sourceId === String(sourceId);
-    });
+    if (sourceId) {
+        const existing = items.find(function (item) {
+            return item.sourceId === String(sourceId);
+        });
 
-    if (existing) {
-        updateNotificationCount();
-        return existing;
+        if (existing) {
+            updateNotificationCount();
+            return existing;
+        }
     }
-}
 
     const notification = {
-
         id: 'tc_' + Date.now() + '_' +
             Math.random().toString(36).slice(2, 9),
 
         sourceId: sourceId ? String(sourceId) : '',
-
         title: title,
-
         message: message,
-
         date: data.date ||
               data.timestamp ||
               new Date().toISOString(),
-
         url: data.url || '',
-
         type: data.type || 'announcement',
-
         read: false
     };
 
     items.unshift(notification);
 
     saveNotifications(items);
-
     updateNotificationCount();
 
     if (overlay && !overlay.hidden) {
@@ -476,100 +472,100 @@ inboxAddNotification = addNotification;
 // Transfer guest notifications into the logged-in user's inbox.
 migrateGuestNotifications();
 
-    function formatNotificationDate(value) {
-        const date = new Date(value);
+function formatNotificationDate(value) {
+    const date = new Date(value);
 
-        if (Number.isNaN(date.getTime())) return '';
+    if (Number.isNaN(date.getTime())) return '';
 
-        return date.toLocaleString();
-    }
+    return date.toLocaleString();
+}
 
-    function renderNotificationList() {
-        const items = loadNotifications();
+function renderNotificationList() {
+    const items = loadNotifications();
 
-        list.replaceChildren();
-        detail.hidden = true;
-        list.hidden = false;
-        empty.hidden = items.length > 0;
+    list.replaceChildren();
+    detail.hidden = true;
+    list.hidden = false;
+    empty.hidden = items.length > 0;
 
-        items.forEach(function (item) {
-            const button = document.createElement('button');
-            button.type = 'button';
-            button.className = 'android-notification-item' +
-                (item.read ? '' : ' unread');
+    items.forEach(function (item) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'android-notification-item' +
+            (item.read ? '' : ' unread');
 
-            const content = document.createElement('div');
-            content.className = 'android-notification-item-content';
+        const content = document.createElement('div');
+        content.className = 'android-notification-item-content';
 
-            const title = document.createElement('div');
-            title.className = 'android-notification-item-title';
-            title.textContent = item.title;
+        const title = document.createElement('div');
+        title.className = 'android-notification-item-title';
+        title.textContent = item.title;
 
-            const message = document.createElement('div');
-            message.className = 'android-notification-item-message';
-            message.textContent = item.message;
+        const message = document.createElement('div');
+        message.className = 'android-notification-item-message';
+        message.textContent = item.message;
 
-            const date = document.createElement('div');
-            date.className = 'android-notification-item-date';
-            date.textContent = formatNotificationDate(item.date);
+        const date = document.createElement('div');
+        date.className = 'android-notification-item-date';
+        date.textContent = formatNotificationDate(item.date);
 
-            content.append(title, message, date);
-            button.appendChild(content);
+        content.append(title, message, date);
+        button.appendChild(content);
 
-            if (!item.read) {
-                const dot = document.createElement('span');
-                dot.className = 'android-notification-unread-dot';
-                button.appendChild(dot);
-            }
-
-            button.addEventListener('click', function () {
-                openNotification(item.id);
-            });
-
-            list.appendChild(button);
-        });
-
-        updateNotificationCount();
-    }
-
-    function openNotification(id) {
-        const items = loadNotifications();
-        const item = items.find(notification => notification.id === id);
-
-        if (!item) return;
-
-        item.read = true;
-        saveNotifications(items);
-
-        list.hidden = true;
-        empty.hidden = true;
-        detail.hidden = false;
-
-        detailTitle.textContent = item.title;
-        detailDate.textContent = formatNotificationDate(item.date);
-        detailMessage.textContent = item.message;
-
-        detailLink.hidden = true;
-        detailLink.removeAttribute('href');
-
-        // Only allow links back to this website.
-        if (item.url) {
-            try {
-                const safeUrl = new URL(item.url, window.location.origin);
-
-                if (safeUrl.origin === window.location.origin) {
-                    detailLink.href = safeUrl.href;
-                    detailLink.hidden = false;
-                }
-            } catch (error) {
-                console.warn('Invalid notification URL.');
-            }
+        if (!item.read) {
+            const dot = document.createElement('span');
+            dot.className = 'android-notification-unread-dot';
+            button.appendChild(dot);
         }
 
-        updateNotificationCount();
+        button.addEventListener('click', function () {
+            openNotification(item.id);
+        });
+
+        list.appendChild(button);
+    });
+
+    updateNotificationCount();
+}
+
+function openNotification(id) {
+    const items = loadNotifications();
+    const item = items.find(notification => notification.id === id);
+
+    if (!item) return;
+
+    item.read = true;
+    saveNotifications(items);
+
+    list.hidden = true;
+    empty.hidden = true;
+    detail.hidden = false;
+
+    detailTitle.textContent = item.title;
+    detailDate.textContent = formatNotificationDate(item.date);
+    detailMessage.textContent = item.message;
+
+    detailLink.hidden = true;
+    detailLink.removeAttribute('href');
+
+    // Only allow links back to this website.
+    if (item.url) {
+        try {
+            const safeUrl = new URL(item.url, window.location.origin);
+
+            if (safeUrl.origin === window.location.origin) {
+                detailLink.href = safeUrl.href;
+                detailLink.hidden = false;
+            }
+        } catch (error) {
+            console.warn('Invalid notification URL.');
+        }
     }
 
-    function openInbox() {
+    updateNotificationCount();
+}
+
+function openInbox() {
     if (!overlay) return;
 
     overlay.hidden = false;
@@ -584,7 +580,7 @@ function closeInbox() {
     document.body.style.overflow = '';
 }
 
-    if (notificationButton) {
+if (notificationButton) {
     notificationButton.addEventListener('click', openInbox);
 }
 
@@ -602,7 +598,7 @@ if (backButton) {
     backButton.addEventListener('click', renderNotificationList);
 }
 
-    if (markAllButton) {
+if (markAllButton) {
     markAllButton.addEventListener('click', function () {
         const items = loadNotifications();
 
@@ -626,7 +622,6 @@ if (clearButton) {
     });
 }
 
-   
 /* ==========================================
    TECHCENTER SEQUENTIAL IN-APP NOTIFICATIONS
 ========================================== */
@@ -674,71 +669,76 @@ function saveDisplayQueue() {
     }
 }
 
-// Create the popup here so it does not depend on extra HTML in the template.
+// Create the in-app card in JavaScript; no template or MainActivity edit needed.
 let pushPopup = document.getElementById('tc-push-popup');
 
 if (!pushPopup) {
-    pushPopup = document.createElement('div');
+    pushPopup = document.createElement('section');
     pushPopup.id = 'tc-push-popup';
-
+    pushPopup.setAttribute('role', 'alertdialog');
+    pushPopup.setAttribute('aria-live', 'polite');
     pushPopup.style.cssText = `
-        position:fixed;
-        top:max(18px, env(safe-area-inset-top));
-        left:12px;
-        right:12px;
-        z-index:2147483647;
-        display:none;
-        flex-direction:column;
-        gap:12px;
-        padding:18px;
-        border-radius:16px;
-        background:#0f172a;
-        color:#ffffff;
-        box-shadow:0 8px 30px rgba(0,0,0,.35);
+        position:fixed;top:max(18px,env(safe-area-inset-top));
+        left:12px;right:12px;z-index:2147483647;display:none;
+        flex-direction:column;gap:0;overflow:hidden;border-radius:22px;
+        background:#fff;color:#0f2341;box-shadow:0 14px 42px rgba(2,12,30,.32);
         font-family:Arial,sans-serif;
     `;
 
-    const heading = document.createElement('strong');
-    heading.id = 'tc-push-popup-title';
-    heading.style.cssText =
-        'font-size:17px;line-height:1.4;display:block;';
+    const header = document.createElement('div');
+    header.style.cssText = `display:flex;align-items:center;gap:14px;padding:18px 20px;
+        color:#fff;background:linear-gradient(110deg,#005bbb,#692dbe,#e16923);`;
+
+    const icon = document.createElement('span');
+    icon.textContent = '🔔';
+    icon.style.cssText = 'font-size:29px;';
+
+    const heading = document.createElement('div');
+    heading.style.cssText = 'min-width:0;';
+
+    const brand = document.createElement('strong');
+        brand.textContent = 'TECHCENTER SCHOOL PORTAL';
+    brand.style.cssText = 'display:block;font-size:11px;letter-spacing:.7px;';
+
+    const subtitle = document.createElement('div');
+    subtitle.textContent = 'You have a new notification';
+    subtitle.style.cssText = 'font-size:13px;margin-top:5px;';
+
+    heading.append(brand, subtitle);
+    header.append(icon, heading);
+
+    const content = document.createElement('div');
+    content.style.cssText = 'padding:20px 22px 8px;';
+
+    const title = document.createElement('strong');
+    title.id = 'tc-push-popup-title';
+    title.style.cssText = 'display:block;font-size:19px;line-height:1.4;color:#0f2341;';
 
     const message = document.createElement('div');
     message.id = 'tc-push-popup-message';
-    message.style.cssText = `
-        font-size:14px;
-        line-height:1.65;
-        white-space:pre-wrap;
-        overflow-wrap:anywhere;
-        max-height:45vh;
-        overflow-y:auto;
-    `;
+    message.style.cssText = `font-size:14px;line-height:1.65;color:#415066;
+        white-space:pre-wrap;overflow-wrap:anywhere;max-height:42vh;overflow-y:auto;margin-top:10px;`;
+
+    content.append(title, message);
 
     const footer = document.createElement('div');
-    footer.style.cssText =
-        'display:flex;justify-content:space-between;align-items:center;gap:10px;';
+    footer.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 20px 20px;';
 
-    const instruction = document.createElement('span');
-    instruction.textContent = 'Tap message to open Alerts';
-    instruction.style.cssText =
-        'font-size:11px;color:#cbd5e1;';
+    const alertToggle = document.createElement('button');
+    alertToggle.id = 'tc-push-alert-toggle';
+    alertToggle.type = 'button';
+    alertToggle.style.cssText = 'border:1px solid #d7e0ed;border-radius:10px;padding:9px 11px;background:#f4f7fb;color:#24364d;font-size:11px;font-weight:700;';
 
     const close = document.createElement('button');
     close.id = 'tc-push-popup-close';
     close.type = 'button';
-    close.textContent = 'Dismiss';
-    close.style.cssText = `
-        border:0;
-        border-radius:8px;
-        padding:10px 18px;
-        background:#2563eb;
-        color:white;
-        font-weight:bold;
-        font-size:13px;
-    `;
+    close.textContent = 'GOT IT';
+    close.style.cssText = `min-width:125px;min-height:46px;border:0;border-radius:12px;
+        padding:10px 20px;background:linear-gradient(110deg,#005bbb,#4b41be);
+        color:#fff;font-size:13px;font-weight:800;letter-spacing:.5px;box-shadow:0 3px 9px rgba(0,70,160,.2);`;
 
-    footer.append(instruction, close);
-    pushPopup.append(heading, message, footer);
+    footer.append(alertToggle, close);
+    pushPopup.append(header, content, footer);
     document.body.appendChild(pushPopup);
 }
 
@@ -753,8 +753,69 @@ const pushPopupClose =
 
 let activeDisplayNotificationId = null;
 
+function updateInAppAlertToggleLabels() {
+    const label = inAppAlertsEnabled ? 'Pop-up alerts: ON' : 'Pop-up alerts: OFF';
+    const popupToggle = document.getElementById('tc-push-alert-toggle');
+    const inboxToggle = document.getElementById('tc-inbox-alert-toggle');
+
+    if (popupToggle) popupToggle.textContent = label;
+    if (inboxToggle) inboxToggle.textContent = label;
+}
+
+function setInAppAlertsEnabled(enabled) {
+    inAppAlertsEnabled = !!enabled;
+    localStorage.setItem(IN_APP_ALERTS_KEY, String(inAppAlertsEnabled));
+    updateInAppAlertToggleLabels();
+
+    if (inAppAlertsEnabled) {
+        showNextQueuedNotification();
+    } else {
+        // Keep pending items queued and saved; only hide their pop-up display.
+        if (pushPopup) {
+            pushPopup.hidden = true;
+            pushPopup.style.display = 'none';
+        }
+
+        activeDisplayNotificationId = null;
+    }
+}
+
+// Add a second access point inside the Alerts inbox so the user can turn
+// pop-ups back on after switching them off in a card.
+if (summary && summary.parentElement && !document.getElementById('tc-inbox-alert-toggle')) {
+    const inboxToggle = document.createElement('button');
+    inboxToggle.id = 'tc-inbox-alert-toggle';
+    inboxToggle.type = 'button';
+    inboxToggle.style.cssText = 'margin:8px 0 10px;border:1px solid #d7e0ed;border-radius:10px;padding:9px 12px;background:#f4f7fb;color:#24364d;font-size:12px;font-weight:700;';
+
+    inboxToggle.addEventListener('click', function () {
+        setInAppAlertsEnabled(!inAppAlertsEnabled);
+    });
+
+    summary.parentElement.appendChild(inboxToggle);
+}
+
+const popupAlertToggle = document.getElementById('tc-push-alert-toggle');
+
+if (popupAlertToggle) {
+    popupAlertToggle.addEventListener('click', function (event) {
+        event.preventDefault();
+        event.stopPropagation();
+        setInAppAlertsEnabled(!inAppAlertsEnabled);
+    });
+}
+
+updateInAppAlertToggleLabels();
+
 function showNextQueuedNotification() {
     if (!pushPopup || !pushPopupTitle || !pushPopupMessage) return;
+
+    if (!inAppAlertsEnabled) {
+        pushPopup.hidden = true;
+        pushPopup.style.display = 'none';
+        activeDisplayNotificationId = null;
+        return;
+    }
 
     // Remove queue entries that no longer exist in the user's inbox.
     const savedItems = loadNotifications();
@@ -773,7 +834,6 @@ function showNextQueuedNotification() {
     }
 
     const nextId = notificationDisplayQueue[0];
-
     const notification = savedItems.find(item => item.id === nextId);
 
     if (!notification) {
@@ -789,7 +849,6 @@ function showNextQueuedNotification() {
         notification.title || 'TECHCENTER Announcement';
 
     pushPopupMessage.textContent = notification.message || '';
-
     pushPopup.dataset.notificationId = notification.id;
 
     pushPopup.hidden = false;
@@ -810,7 +869,6 @@ function dismissCurrentPushNotification() {
     }
 
     saveDisplayQueue();
-
     activeDisplayNotificationId = null;
 
     // Immediately display the next queued notification.
@@ -827,7 +885,6 @@ function enqueuePushNotification(notificationId) {
     if (notificationDisplayQueue.includes(notificationId)) return;
 
     notificationDisplayQueue.push(notificationId);
-
     saveDisplayQueue();
 
     // If another notification is already showing, leave it alone.
@@ -848,7 +905,7 @@ if (pushPopupClose) {
 // Tapping the notification opens its complete message in Alerts.
 if (pushPopup) {
     pushPopup.addEventListener('click', function (event) {
-        if (event.target.closest('#tc-push-popup-close')) return;
+        if (event.target.closest('#tc-push-popup-close, #tc-push-alert-toggle')) return;
 
         const notificationId = activeDisplayNotificationId;
 
@@ -903,7 +960,6 @@ function handleTechcenterNotification(data) {
             new Date().toISOString(),
 
         type: data.type || 'announcement',
-
         url: data.url || ''
     };
 
@@ -942,28 +998,29 @@ migratedNotificationIds.forEach(function (id) {
 // Restore notifications that were already waiting before navigation.
 showNextQueuedNotification();
 
+/* ======================================
+   SAVE DJANGO FLASH MESSAGES
+====================================== */
 
-    /* ======================================
-       SAVE DJANGO FLASH MESSAGES
-    ====================================== */
+document.querySelectorAll('#flash-container .flash-message').forEach(function (element) {
+    const message = element.textContent.trim();
 
-    document.querySelectorAll('#flash-container .flash-message').forEach(function (element) {
-        const message = element.textContent.trim();
+    if (!message) return;
 
-        if (!message) return;
-
-        addNotification({
-            title: 'Portal notification',
-            message: message,
-            type: 'django-message'
-        });
+    const flashNotification = addNotification({
+        title: 'Portal notification',
+        message: message,
+        type: 'django-message'
     });
-     
-    updateNotificationCount();
+
+    if (flashNotification) {
+        enqueuePushNotification(flashNotification.id);
+    }
+});
+
+updateNotificationCount();
 
 })();
-
-
 
 /* ==========================================
    TECHCENTER ROLE-BASED BOTTOM NAVIGATION
@@ -996,7 +1053,7 @@ showNextQueuedNotification();
             ['▣', 'Assignments', '/assignments/'],
             ['▧', 'Lesson Notes', '/notes/'],
             ['✎', 'CBT Exams', '/cbt/'],
-            ['₦', 'Payments', '/finance/student/']
+                        ['₦', 'Payments', '/finance/student/']
         ],
 
         teacher: [
@@ -1070,103 +1127,102 @@ showNextQueuedNotification();
     const bottomItems = document.createElement('div');
     bottomItems.id = 'tc-role-nav-items';
 
-    
-function createNavIcon(name) {
-    const paths = {
-        home: 'M3 10.5 12 3l9 7.5M5.5 9v11h13V9M9 20v-6h6v6',
-        results: 'M5 3h14v18H5zM8 8h8M8 12h8M8 16h5',
-        assignments: 'M8 4h8M9 3h6v3H9zM6 5H4v16h16V5h-2M8 11h8M8 15h8',
-        notes: 'M5 3h14v18H5zM8 8h8M8 12h8M8 16h5',
-        exam: 'M4 4h16v16H4zM8 8h8M8 12h8M8 16h4',
-        payment: 'M12 2v20M17 6H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6',
-        attendance: 'M8 3v3M16 3v3M4 8h16M5 5h14v16H5zM8 13l2.5 2.5L16 10',
-        download: 'M12 3v12M7 10l5 5 5-5M4 20h16',
-        students: 'M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M10 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M20 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75',
-        teachers: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8M4 21a8 8 0 0 1 16 0M18 8h4M20 6v4',
-        classes: 'M3 4h18v16H3zM3 9h18M9 9v11M15 9v11',
-        live: 'M3 8h18v12H3zM8 8l2-4h4l2 4M10 14l5 3-5 3z',
-        profile: 'M20 21a8 8 0 0 0-16 0M12 13a4 4 0 1 0 0-8 4 4 0 0 0 0 8',
-        settings: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-1.7 2.94-.08-.02a1.7 1.7 0 0 0-1.7.49l-.06.06h-3.4l-.04-.08a1.7 1.7 0 0 0-1.48-.98 1.7 1.7 0 0 0-1.48.98l-.04.08h-3.4l-.06-.06a1.7 1.7 0 0 0-1.7-.49l-.08.02-1.7-2.94.06-.06A1.7 1.7 0 0 0 3.4 15l-.08-.04v-3.4l.08-.04a1.7 1.7 0 0 0 .98-1.48 1.7 1.7 0 0 0-.98-1.48l-.08-.04V5.12l.08-.04a1.7 1.7 0 0 0 1.48-.98l.04-.08h3.4l.04.08a1.7 1.7 0 0 0 1.48.98 1.7 1.7 0 0 0 1.48-.98l.04-.08h3.4l.06.06a1.7 1.7 0 0 0 1.7.49l.08-.02 1.7 2.94-.06.06A1.7 1.7 0 0 0 19.4 9l.08.04v3.4z',
-        logout: 'M10 17l5-5-5-5M15 12H3M12 3h7a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-7',
-        finance: 'M3 6h18v13H3zM3 10h18M7 15h4',
-        plus: 'M12 5v14M5 12h14',
-        psychomotor: 'M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6 5.6 18.4',
-        generic: 'M4 4h16v16H4zM8 8h8M8 12h8M8 16h5'
-    };
+    function createNavIcon(name) {
+        const paths = {
+            home: 'M3 10.5 12 3l9 7.5M5.5 9v11h13V9M9 20v-6h6v6',
+            results: 'M5 3h14v18H5zM8 8h8M8 12h8M8 16h5',
+            assignments: 'M8 4h8M9 3h6v3H9zM6 5H4v16h16V5h-2M8 11h8M8 15h8',
+            notes: 'M5 3h14v18H5zM8 8h8M8 12h8M8 16h5',
+            exam: 'M4 4h16v16H4zM8 8h8M8 12h8M8 16h4',
+            payment: 'M12 2v20M17 6H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6',
+            attendance: 'M8 3v3M16 3v3M4 8h16M5 5h14v16H5zM8 13l2.5 2.5L16 10',
+            download: 'M12 3v12M7 10l5 5 5-5M4 20h16',
+            students: 'M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M10 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M20 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75',
+            teachers: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8M4 21a8 8 0 0 1 16 0M18 8h4M20 6v4',
+            classes: 'M3 4h18v16H3zM3 9h18M9 9v11M15 9v11',
+            live: 'M3 8h18v12H3zM8 8l2-4h4l2 4M10 14l5 3-5 3z',
+            profile: 'M20 21a8 8 0 0 0-16 0M12 13a4 4 0 1 0 0-8 4 4 0 0 0 0 8',
+            settings: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-1.7 2.94-.08-.02a1.7 1.7 0 0 0-1.7.49l-.06.06h-3.4l-.04-.08a1.7 1.7 0 0 0-1.48-.98 1.7 1.7 0 0 0-1.48.98l-.04.08h-3.4l-.06-.06a1.7 1.7 0 0 0-1.7-.49l-.08.02-1.7-2.94.06-.06A1.7 1.7 0 0 0 3.4 15l-.08-.04v-3.4l.08-.04a1.7 1.7 0 0 0 .98-1.48 1.7 1.7 0 0 0-.98-1.48l-.08-.04V5.12l.08-.04a1.7 1.7 0 0 0 1.48-.98l.04-.08h3.4l.04.08a1.7 1.7 0 0 0 1.48.98 1.7 1.7 0 0 0 1.48-.98l.04-.08h3.4l.06.06a1.7 1.7 0 0 0 1.7.49l.08-.02 1.7 2.94-.06.06A1.7 1.7 0 0 0 19.4 9l.08.04v3.4z',
+            logout: 'M10 17l5-5-5-5M15 12H3M12 3h7a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-7',
+            finance: 'M3 6h18v13H3zM3 10h18M7 15h4',
+            plus: 'M12 5v14M5 12h14',
+            psychomotor: 'M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6 5.6 18.4',
+            generic: 'M4 4h16v16H4zM8 8h8M8 12h8M8 16h5'
+        };
 
-    const svgNS = 'http://www.w3.org/2000/svg';
-    const svg = document.createElementNS(svgNS, 'svg');
+        const svgNS = 'http://www.w3.org/2000/svg';
+        const svg = document.createElementNS(svgNS, 'svg');
 
-    svg.setAttribute('viewBox', '0 0 24 24');
-    svg.setAttribute('fill', 'none');
-    svg.setAttribute('stroke', 'currentColor');
-    svg.setAttribute('stroke-width', '1.8');
-    svg.setAttribute('stroke-linecap', 'round');
-    svg.setAttribute('stroke-linejoin', 'round');
-    svg.setAttribute('aria-hidden', 'true');
+        svg.setAttribute('viewBox', '0 0 24 24');
+        svg.setAttribute('fill', 'none');
+        svg.setAttribute('stroke', 'currentColor');
+        svg.setAttribute('stroke-width', '1.8');
+        svg.setAttribute('stroke-linecap', 'round');
+        svg.setAttribute('stroke-linejoin', 'round');
+        svg.setAttribute('aria-hidden', 'true');
 
-    const path = document.createElementNS(svgNS, 'path');
-    path.setAttribute('d', paths[name] || paths.generic);
-    svg.appendChild(path);
+        const path = document.createElementNS(svgNS, 'path');
+        path.setAttribute('d', paths[name] || paths.generic);
+        svg.appendChild(path);
 
-    return svg;
-}
+        return svg;
+    }
 
-function getNavIconName(label) {
-    const names = {
-        'Dashboard': 'home',
-        'My Results': 'results',
-        'Results': 'results',
-        'Assignments': 'assignments',
-        'Lesson Notes': 'notes',
-        'CBT Exams': 'exam',
-        'CBT': 'exam',
-        'Payments': 'payment',
-        'Invoices': 'results',
-        'Create Invoices': 'plus',
-        'Expenses': 'finance',
-        'Finance': 'finance',
-        'Attendance': 'attendance',
-        'Bulk Scores': 'results',
-        'Psychomotor & Affective': 'psychomotor',
-        'Bulk Results Download': 'download',
-        'Students': 'students',
-        'Teachers': 'teachers',
-        'Classes': 'classes',
-        'Live Classes': 'live',
-        'Profile': 'profile',
-        'Logout': 'logout',
-        'Settings': 'settings'
-    };
+    function getNavIconName(label) {
+        const names = {
+            'Dashboard': 'home',
+            'My Results': 'results',
+            'Results': 'results',
+            'Assignments': 'assignments',
+            'Lesson Notes': 'notes',
+            'CBT Exams': 'exam',
+            'CBT': 'exam',
+            'Payments': 'payment',
+            'Invoices': 'results',
+            'Create Invoices': 'plus',
+            'Expenses': 'finance',
+            'Finance': 'finance',
+            'Attendance': 'attendance',
+            'Bulk Scores': 'results',
+            'Psychomotor & Affective': 'psychomotor',
+            'Bulk Results Download': 'download',
+            'Students': 'students',
+            'Teachers': 'teachers',
+            'Classes': 'classes',
+            'Live Classes': 'live',
+            'Profile': 'profile',
+            'Logout': 'logout',
+            'Settings': 'settings'
+        };
 
-    return names[label] || 'generic';
-}
+        return names[label] || 'generic';
+    }
 
-function createLink(item, popupLink) {
-    const link = document.createElement('a');
+    function createLink(item, popupLink) {
+        const link = document.createElement('a');
 
-    link.href = item[2];
-    link.className = popupLink
-        ? 'tc-role-popup-link'
-        : 'tc-role-nav-link';
+        link.href = item[2];
+        link.className = popupLink
+            ? 'tc-role-popup-link'
+            : 'tc-role-nav-link';
 
-    const icon = document.createElement('span');
-    icon.className = popupLink
-        ? 'tc-role-popup-icon'
-        : 'tc-role-nav-icon';
+        const icon = document.createElement('span');
+        icon.className = popupLink
+            ? 'tc-role-popup-icon'
+            : 'tc-role-nav-icon';
 
-    icon.appendChild(createNavIcon(getNavIconName(item[1])));
+        icon.appendChild(createNavIcon(getNavIconName(item[1])));
 
-    const label = document.createElement('span');
-    label.className = popupLink
-        ? 'tc-role-popup-label'
-        : 'tc-role-nav-label';
-    label.textContent = item[1];
+        const label = document.createElement('span');
+        label.className = popupLink
+            ? 'tc-role-popup-label'
+            : 'tc-role-nav-label';
+        label.textContent = item[1];
 
-    link.append(icon, label);
+        link.append(icon, label);
 
-    return link;
-}
+        return link;
+    }
 
     // First four role-specific links appear in the bottom bar.
     menuItems.slice(0, 4).forEach(function (item) {
@@ -1193,26 +1249,26 @@ function createLink(item, popupLink) {
     popup.appendChild(profileLink);
 
     // Logout link with native Android confirmation.
-const logoutLink = createLink(
-    ['⇥', 'Logout', '/logout/'],
-    true
-);
-
-logoutLink.classList.add('tc-role-logout');
-
-logoutLink.addEventListener('click', function (event) {
-    event.preventDefault();
-
-    const confirmed = window.confirm(
-        'Are you sure you want to log out of your TECHCENTER account?'
+    const logoutLink = createLink(
+        ['⇥', 'Logout', '/logout/'],
+        true
     );
 
-    if (confirmed) {
-        window.location.href = logoutLink.href;
-    }
-});
+    logoutLink.classList.add('tc-role-logout');
 
-popup.appendChild(logoutLink);
+    logoutLink.addEventListener('click', function (event) {
+        event.preventDefault();
+
+        const confirmed = window.confirm(
+            'Are you sure you want to log out of your TECHCENTER account?'
+        );
+
+        if (confirmed) {
+            window.location.href = logoutLink.href;
+        }
+    });
+
+    popup.appendChild(logoutLink);
 
     // Settings button.
     const settingsButton = document.createElement('button');
@@ -1222,8 +1278,8 @@ popup.appendChild(logoutLink);
     settingsButton.setAttribute('aria-expanded', 'false');
 
     const settingsIcon = document.createElement('span');
-settingsIcon.className = 'tc-role-nav-icon';
-settingsIcon.appendChild(createNavIcon('settings'));
+    settingsIcon.className = 'tc-role-nav-icon';
+    settingsIcon.appendChild(createNavIcon('settings'));
 
     const settingsLabel = document.createElement('span');
     settingsLabel.className = 'tc-role-nav-label';
@@ -1232,29 +1288,29 @@ settingsIcon.appendChild(createNavIcon('settings'));
     settingsButton.append(settingsIcon, settingsLabel);
 
     settingsButton.addEventListener('click', function (event) {
-    event.preventDefault();
-    event.stopPropagation();
+        event.preventDefault();
+        event.stopPropagation();
 
-    const isOpen = !popup.classList.contains('tc-open');
+        const isOpen = !popup.classList.contains('tc-open');
 
-    popup.classList.toggle('tc-open', isOpen);
+        popup.classList.toggle('tc-open', isOpen);
 
-    settingsButton.setAttribute(
-        'aria-expanded',
-        String(isOpen)
-    );
-});
+        settingsButton.setAttribute(
+            'aria-expanded',
+            String(isOpen)
+        );
+    });
 
     // Close the popup when another area is tapped.
-   document.addEventListener('click', function (event) {
-    if (
-        !popup.contains(event.target) &&
-        !settingsButton.contains(event.target)
-    ) {
-        popup.classList.remove('tc-open');
-        settingsButton.setAttribute('aria-expanded', 'false');
-    }
-});
+    document.addEventListener('click', function (event) {
+        if (
+            !popup.contains(event.target) &&
+            !settingsButton.contains(event.target)
+        ) {
+            popup.classList.remove('tc-open');
+            settingsButton.setAttribute('aria-expanded', 'false');
+        }
+    });
 
     // Close the popup when a navigation link is selected.
     popup.addEventListener('click', function (event) {
