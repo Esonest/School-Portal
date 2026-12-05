@@ -155,15 +155,15 @@
 
         let url;
 
-        if (type === "term") {
-            params.set("term", term.value);
+if (type === "term") {
+    params.set("term", term.value);
+}
 
-            url = `/results/school/{{ school.id }}/class/${classId.value}/bulk-results/?${params.toString()}`;
-        } else {
-            url = `/results/school/{{ school.id }}/class/${classId.value}/bulk-cumulative/?${params.toString()}`;
-        }
+url = `/results/school/{{ school.id }}/class/${classId.value}/bulk-students/?${params.toString()}`;
 
-        window.location.href = url;
+window.location.href = url;
+
+        
     }
 
     resultType.addEventListener("change", function () {

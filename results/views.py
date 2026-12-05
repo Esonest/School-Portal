@@ -4926,3 +4926,275 @@ def student_cumulative_result_pdf(request, student_id):
             "result_type": "cumulative",
         }
     )
+
+
+
+@login_required
+def bulk_class_students_view(request, school_id, class_id):
+    user = request.user
+
+    if not (
+        user.is_superadmin
+        or (
+            user.is_schooladmin
+            and user.school_id == school_id
+        )
+    ):
+        raise Http404("Not allowed")
+
+    school = get_object_or_404(School, id=school_id)
+
+    selected_class = get_object_or_404(
+        SchoolClass,
+        id=class_id,
+        school=school
+    )
+
+    session = request.GET.get("session")
+    term = request.GET.get("term")
+    result_type = request.GET.get("type", "term")
+
+    if not session or session not in SESSION_LIST:
+        raise Http404("Invalid session")
+
+    if result_type not in ("term", "cumulative"):
+        raise Http404("Invalid result type")
+
+    if result_type == "term":
+        if not term or term not in ("1", "2", "3"):
+            raise Http404("Invalid term")
+
+        # Term results follow the same class filtering
+        # as your existing bulk term results view.
+        students = Student.objects.filter(
+            school=school,
+            school_class=selected_class
+        ).select_related(
+            "user",
+            "school_class"
+        ).order_by("user__first_name", "user__last_name")
+
+    else:
+        # Cumulative results must use the class the student
+        # belonged to during the selected academic session.
+        system = SystemSetting.objects.first()
+        current_session = (
+            system.current_session if system else None
+        )
+
+        all_students = list(
+            Student.objects.filter(
+                school=school
+            ).select_related(
+                "user",
+                "school_class"
+            ).order_by(
+                "user__first_name",
+                "user__last_name"
+            )
+        )
+
+        student_ids = [s.id for s in all_students]
+
+        exact_promotions = PromotionHistory.objects.filter(
+            student_id__in=student_ids,
+            session=session
+        ).select_related(
+            "old_class",
+            "new_class"
+        ).order_by("student_id", "pk")
+
+        previous_promotions = PromotionHistory.objects.filter(
+            student_id__in=student_ids,
+            session__lt=session
+        ).select_related(
+            "old_class",
+            "new_class"
+        ).order_by("student_id", "-session")
+
+        exact_map = {}
+        for promotion in exact_promotions:
+            exact_map.setdefault(
+                promotion.student_id,
+                promotion
+            )
+
+        previous_map = {}
+        for promotion in previous_promotions:
+            previous_map.setdefault(
+                promotion.student_id,
+                promotion
+            )
+
+        students = []
+
+        for student in all_students:
+            promotion = exact_map.get(student.id)
+
+            if promotion:
+                exam_class = promotion.old_class
+
+            elif session == current_session:
+                exam_class = student.school_class
+
+            else:
+                last_promotion = previous_map.get(student.id)
+
+                exam_class = (
+                    last_promotion.new_class
+                    if last_promotion
+                    else student.school_class
+                )
+
+            if exam_class and exam_class.id == selected_class.id:
+                students.append(student)
+
+    return render(
+        request,
+        "results/bulk_class_students.html",
+        {
+            "school": school,
+            "school_class": selected_class,
+            "students": students,
+            "session": session,
+            "term": term,
+            "result_type": result_type,
+        }
+    )
+
+
+@login_required
+def bulk_individual_result_view(request, school_id, class_id, student_id):
+    user = request.user
+
+    if not (
+        user.is_superadmin
+        or (
+            user.is_schooladmin
+            and user.school_id == school_id
+        )
+    ):
+        raise Http404("Not allowed")
+
+    school = get_object_or_404(School, id=school_id)
+
+    selected_class = get_object_or_404(
+        SchoolClass,
+        id=class_id,
+        school=school
+    )
+
+    student = get_object_or_404(
+        Student.objects.select_related(
+            "user",
+            "school_class"
+        ),
+        id=student_id,
+        school=school
+    )
+
+    session = request.GET.get("session")
+    term = request.GET.get("term")
+    result_type = request.GET.get("type", "term")
+
+    if not session or session not in SESSION_LIST:
+        raise Http404("Invalid session")
+
+    if result_type not in ("term", "cumulative"):
+        raise Http404("Invalid result type")
+
+    if result_type == "term":
+
+        if not term or term not in ("1", "2", "3"):
+            raise Http404("Invalid term")
+
+        # Confirm that the student belongs to this class.
+        if student.school_class_id != selected_class.id:
+            raise Http404("Student does not belong to this class.")
+
+        context = build_student_result_context(
+            student=student,
+            term=term,
+            session=session,
+            exam_class=selected_class
+        )
+
+        context["term"] = term
+        context["session"] = session
+
+        return render(
+            request,
+            "results/bulk_result.html",
+            {
+                "school": school,
+                "results": [context],
+                "result_type": "term",
+                "grade_legend": context.get("grade_legend"),
+                "selected_student": student,
+                "school_class": selected_class,
+                "session": session,
+                "term": term,
+            }
+        )
+
+    # Cumulative result: determine the student's historical class.
+    system = SystemSetting.objects.first()
+    current_session = (
+        system.current_session if system else None
+    )
+
+    promotion = PromotionHistory.objects.filter(
+        student=student,
+        session=session
+    ).first()
+
+    if promotion:
+        exam_class = promotion.old_class
+
+    elif session == current_session:
+        exam_class = student.school_class
+
+    else:
+        last_promotion = (
+            PromotionHistory.objects
+            .filter(
+                student=student,
+                session__lt=session
+            )
+            .order_by("-session")
+            .first()
+        )
+
+        exam_class = (
+            last_promotion.new_class
+            if last_promotion
+            else student.school_class
+        )
+
+    if not exam_class or exam_class.id != selected_class.id:
+        raise Http404("Student does not belong to this class for that session.")
+
+    context = build_cumulative_result_context(
+        student,
+        session
+    )
+
+    context["exam_class"] = exam_class
+
+    return render(
+        request,
+        "results/bulk_cumulative_result.html",
+        {
+            "school": school,
+            "results": [context],
+            "session": session,
+            "result_type": "cumulative",
+            "grade_legend": GradeSetting.objects.filter(
+                school=school,
+                SchoolClass=selected_class
+            ).order_by("-min_score"),
+            "selected_student": student,
+            "school_class": selected_class,
+        }
+    )
+

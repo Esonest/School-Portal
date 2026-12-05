@@ -1,0 +1,502 @@
+
+{% extends "accounts/base.html" %}
+
+{% block content %}
+
+<style>
+    /* -----------------------------------------
+       DEFAULT: CHROME BROWSER AND DESKTOP TABLE
+    ------------------------------------------ */
+
+    .android-student-list {
+        display: none;
+    }
+
+    .student-table-wrapper {
+        width: 100%;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    .student-table {
+        width: 100%;
+        border-collapse: collapse;
+        table-layout: fixed;
+    }
+
+    .student-table th,
+    .student-table td {
+        overflow-wrap: anywhere;
+    }
+
+    /* -----------------------------------------
+       MOBILE CHROME: KEEP TABLE, FIT SCREEN
+    ------------------------------------------ */
+
+    @media (max-width: 640px) {
+        .student-table th,
+        .student-table td {
+            padding: 10px 7px !important;
+            font-size: 12px;
+        }
+
+        .student-table th:first-child,
+        .student-table td:first-child {
+            width: 38px;
+        }
+
+        .student-table th:nth-child(2),
+        .student-table td:nth-child(2) {
+            width: 25%;
+        }
+
+        .student-table th:nth-child(3),
+        .student-table td:nth-child(3) {
+            width: 35%;
+        }
+
+        .student-table th:last-child,
+        .student-table td:last-child {
+            width: 105px;
+        }
+
+        .student-view-button {
+            padding: 8px 9px !important;
+            font-size: 11px !important;
+            white-space: nowrap;
+        }
+
+        .student-search {
+            font-size: 14px;
+        }
+    }
+
+    /* -----------------------------------------
+       TECHCENTER ANDROID APP ONLY
+    ------------------------------------------ */
+
+    html.techcenter-android-app .student-table-wrapper {
+        display: none !important;
+    }
+
+    html.techcenter-android-app .android-student-list {
+        display: block !important;
+    }
+
+    html.techcenter-android-app .android-student-card {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 14px;
+        margin-bottom: 10px;
+        background: #ffffff;
+        border: 1px solid #e5e7eb;
+        border-radius: 14px;
+        box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+    }
+
+    html.techcenter-android-app .android-student-info {
+        min-width: 0;
+        flex: 1;
+    }
+
+    html.techcenter-android-app .android-student-name {
+        font-size: 14px;
+        font-weight: 700;
+        color: #1f2937;
+        overflow-wrap: anywhere;
+    }
+
+    html.techcenter-android-app .android-student-admission {
+        font-size: 12px;
+        color: #6b7280;
+        margin-top: 4px;
+    }
+
+    html.techcenter-android-app .android-view-button {
+        flex-shrink: 0;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        padding: 10px 13px;
+        background: #2563eb;
+        color: white;
+        font-size: 12px;
+        font-weight: 700;
+        border-radius: 9px;
+        text-decoration: none;
+    }
+
+    html.techcenter-android-app .android-view-button:active {
+        background: #1d4ed8;
+        transform: scale(0.97);
+    }
+
+    html.techcenter-android-app .student-search {
+        width: 100%;
+    }
+
+
+    /* Pagination */
+
+.student-pagination {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 20px;
+}
+
+.student-pagination button {
+    padding: 8px 14px;
+    border-radius: 8px;
+    background: #f3f4f6;
+    color: #374151;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.student-pagination button:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+
+.student-pagination button.active-page {
+    background: #2563eb;
+    color: white;
+}
+
+.student-page-info {
+    font-size: 12px;
+    color: #6b7280;
+    margin: 0 5px;
+}
+
+html.techcenter-android-app .student-pagination button {
+    min-height: 40px;
+    padding: 9px 16px;
+}
+</style>
+
+
+
+<div class="min-h-screen bg-gray-100 p-3 sm:p-6">
+
+    <div class="max-w-6xl mx-auto">
+
+        <!-- PAGE HEADER -->
+
+        <div class="bg-white rounded-xl shadow-sm p-4 sm:p-5 mb-5">
+
+            <div class="flex flex-wrap justify-between items-center gap-3">
+
+                <div class="min-w-0">
+
+                    <h2 class="text-xl sm:text-2xl font-bold text-gray-800">
+                        Class Results
+                    </h2>
+
+                    <p class="text-gray-600 mt-1">
+                        {{ school_class.name }}
+                    </p>
+
+                    <p class="text-xs sm:text-sm text-gray-500 mt-1">
+                        Session: {{ session }}
+
+                        {% if result_type == "term" %}
+                            |
+                            {% if term == "1" %}First Term
+                            {% elif term == "2" %}Second Term
+                            {% else %}Third Term
+                            {% endif %}
+                        {% else %}
+                            | Cumulative Result
+                        {% endif %}
+                    </p>
+
+                </div>
+
+                <a
+                    href="{% url 'results:bulk_class_select' school.id %}"
+                    class="px-4 py-2 bg-gray-700 text-white rounded-lg hover:bg-gray-800 text-sm font-semibold"
+                >
+                    Back
+                </a>
+
+            </div>
+
+        </div>
+
+        <!-- STUDENT LIST -->
+
+        <div class="bg-white rounded-xl shadow-sm p-4 sm:p-5">
+
+            <div class="flex flex-wrap justify-between items-center gap-3 mb-5">
+
+                <h3 class="font-semibold text-lg text-gray-800">
+                    Students ({{ students|length }})
+                </h3>
+
+                <input
+                    type="search"
+                    id="studentSearch"
+                    placeholder="Search student..."
+                    class="student-search border rounded-lg px-4 py-2 w-full sm:w-72 focus:ring-2 focus:ring-blue-400 outline-none"
+                >
+
+            </div>
+
+            {% if students %}
+
+                <!-- ==================================
+                     CHROME BROWSER: TABLE LAYOUT
+                =================================== -->
+
+                <div class="student-table-wrapper">
+
+                    <table class="student-table text-sm text-left">
+
+                        <thead class="bg-gray-100 text-gray-700 uppercase">
+
+                            <tr>
+                                <th class="px-4 py-3">S/N</th>
+                                <th class="px-4 py-3">Admission Number</th>
+                                <th class="px-4 py-3">Student Name</th>
+                                <th class="px-4 py-3 text-center">Action</th>
+                            </tr>
+
+                        </thead>
+
+                        <tbody>
+
+                            {% for student in students %}
+
+                                <tr class="student-row border-b hover:bg-gray-50">
+
+                                    <td class="px-4 py-3">
+                                        {{ forloop.counter }}
+                                    </td>
+
+                                    <td class="px-4 py-3">
+                                        {{ student.admission_no|default:"—" }}
+                                    </td>
+
+                                    <td class="px-4 py-3 font-medium text-gray-800">
+                                        {{ student.user.get_full_name|default:student.user.username }}
+                                    </td>
+
+                                    <td class="px-4 py-3 text-center">
+
+                                        <a
+                                            href="{% url 'results:bulk_individual_result' school.id school_class.id student.id %}?session={{ session|urlencode }}&amp;type={{ result_type }}{% if result_type == 'term' %}&amp;term={{ term }}{% endif %}"
+                                            class="student-view-button inline-block bg-blue-600 hover:bg-blue-700 text-white font-semibold px-4 py-2 rounded-lg"
+                                        >
+                                            View Result
+                                        </a>
+
+                                    </td>
+
+                                </tr>
+
+                            {% endfor %}
+
+                        </tbody>
+
+                    </table>
+
+                </div>
+
+                <!-- ==================================
+                     ANDROID APP: NATIVE-STYLE CARDS
+                =================================== -->
+
+                <div class="android-student-list">
+
+                    {% for student in students %}
+
+                        <div class="android-student-card student-row">
+
+                            <div class="android-student-info">
+
+                                <div class="android-student-name">
+                                    {{ student.user.get_full_name|default:student.user.username }}
+                                </div>
+
+                                <div class="android-student-admission">
+                                    Admission No:
+                                    {{ student.admission_no|default:"—" }}
+                                </div>
+
+                                <div class="text-xs text-gray-400 mt-1">
+                                    Student {{ forloop.counter }}
+                                </div>
+
+                            </div>
+
+                            <a
+                                href="{% url 'results:bulk_individual_result' school.id school_class.id student.id %}?session={{ session|urlencode }}&amp;type={{ result_type }}{% if result_type == 'term' %}&amp;term={{ term }}{% endif %}"
+                                class="android-view-button"
+                            >
+                                View Result
+                            </a>
+
+                        </div>
+
+                    {% endfor %}
+
+                </div>
+                <div id="studentPagination" class="student-pagination"></div>
+
+                <p
+                    id="noSearchResults"
+                    class="hidden text-center text-gray-500 py-6"
+                >
+                    No matching student found.
+                </p>
+
+            {% else %}
+
+                <div class="text-center py-12 text-gray-500">
+                    No students were found in this class for the selected session.
+                </div>
+
+            {% endif %}
+
+        </div>
+
+    </div>
+
+</div>
+
+<script>
+(function () {
+    'use strict';
+
+    if (window.TechcenterBridge) {
+        document.documentElement.classList.add(
+            "techcenter-android-app"
+        );
+    }
+
+    const search = document.getElementById("studentSearch");
+    const rows = Array.from(
+        document.querySelectorAll(".student-row")
+    );
+    const noResults = document.getElementById("noSearchResults");
+    const pagination = document.getElementById("studentPagination");
+
+    if (!rows.length || !pagination) return;
+
+    const studentsPerPage = 25;
+
+    let currentPage = 1;
+    let filteredRows = [...rows];
+
+    function renderStudents() {
+
+        const totalStudents = filteredRows.length;
+        const totalPages = Math.ceil(
+            totalStudents / studentsPerPage
+        );
+
+        if (currentPage > totalPages) {
+            currentPage = Math.max(1, totalPages);
+        }
+
+        const start = (currentPage - 1) * studentsPerPage;
+        const end = start + studentsPerPage;
+
+        const visibleRows = filteredRows.slice(start, end);
+
+        // Hide all students first.
+        rows.forEach(function (row) {
+            row.style.display = "none";
+        });
+
+        // Show students on the selected page.
+        visibleRows.forEach(function (row) {
+            row.style.display = "";
+        });
+
+        // No search results message.
+        if (noResults) {
+            noResults.classList.toggle(
+                "hidden",
+                totalStudents !== 0
+            );
+        }
+
+        pagination.innerHTML = "";
+
+        if (totalStudents <= studentsPerPage) {
+            return;
+        }
+
+        // Previous button.
+        const previous = document.createElement("button");
+        previous.type = "button";
+        previous.textContent = "Previous";
+        previous.disabled = currentPage === 1;
+
+        previous.addEventListener("click", function () {
+            if (currentPage > 1) {
+                currentPage--;
+                renderStudents();
+            }
+        });
+
+        pagination.appendChild(previous);
+
+        // Page numbers.
+        const info = document.createElement("span");
+        info.className = "student-page-info";
+        info.textContent =
+            "Page " + currentPage + " of " + totalPages;
+
+        pagination.appendChild(info);
+
+        // Next button.
+        const next = document.createElement("button");
+        next.type = "button";
+        next.textContent = "Next";
+        next.disabled = currentPage >= totalPages;
+
+        next.addEventListener("click", function () {
+            if (currentPage < totalPages) {
+                currentPage++;
+                renderStudents();
+            }
+        });
+
+        pagination.appendChild(next);
+    }
+
+    // Search across ALL students.
+    if (search) {
+
+        search.addEventListener("input", function () {
+
+            const query = this.value.toLowerCase().trim();
+
+            filteredRows = rows.filter(function (row) {
+                return row.textContent
+                    .toLowerCase()
+                    .includes(query);
+            });
+
+            currentPage = 1;
+
+            renderStudents();
+        });
+
+    }
+
+    // Initial display.
+    renderStudents();
+
+})();
+</script>
+
+{% endblock %}

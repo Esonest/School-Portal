@@ -15,6 +15,20 @@ urlpatterns = [
     path('bulk_student_upload/<int:school_id>', views.bulk_student_upload, name='bulk_student_upload'),
     path('bulk_score_upload/<int:school_id>', views.bulk_score_upload, name='bulk_score_upload'),
 
+
+    
+    path(
+        "school/<int:school_id>/class/<int:class_id>/bulk-students/",
+        views.bulk_class_students_view,
+        name="bulk_class_students",
+    ),
+
+    path(
+        "school/<int:school_id>/class/<int:class_id>/bulk-students/<int:student_id>/",
+        views.bulk_individual_result_view,
+        name="bulk_individual_result",
+    ),
+
     path('grade-settings/<int:school_id>/', views.grade_settings, name='grade_settings'),
     path("grade-settings/<int:school_id>/overview/",views.grade_settings_overview,name="grade_settings_overview"),
 
