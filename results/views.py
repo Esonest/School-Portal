@@ -3651,7 +3651,7 @@ from students.models import PromotionHistory
 
 
 
-def build_cumulative_result_context(student, session=None):
+def build_cumulative_result_context(student, session=None, shared_cache=None):
 # ---------- USE SESSION_LIST ----------
     school = student.school
     # Use the setting for the student's class in the selected session
@@ -3665,6 +3665,8 @@ def build_cumulative_result_context(student, session=None):
         raise ValueError(f"Invalid session: {session}")
 
     current_session = session
+    if shared_cache is None:
+        shared_cache = {}
     
     print("USING SESSION:", repr(current_session))
 
@@ -3748,11 +3750,15 @@ def build_cumulative_result_context(student, session=None):
     for term in terms:
         term_code = TERM_MAP[term]
 
-        term_context = build_student_result_context( 
+        term_context = build_student_result_context(
             student,
             term_code,
             current_session,
-            None   # let the function resolve class by session
+            None,
+            shared_cache=shared_cache,
+            include_qr=False,
+            include_attendance=False,
+            include_next_term=False,
         )
 
         attendance_qs = Attendance.objects.filter(
