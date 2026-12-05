@@ -2644,52 +2644,90 @@ def apply_placeholders(template, student, term, session):
 
 import random
 
-def get_random_comment(school, student, grade, term, session, comment_type):
+
+def get_random_comment(
+    school, student, grade, term, session, comment_type, average=None
+):
     """
-    comment_type = 'principal' or 'teacher'
-    Supports:
-        - Rotation
-        - Placeholders
-        - School DB comments
-        - Random fallback
+    Uses the actual grade when it is A, B, C, D or F.
+    For other grade labels, uses the student's average
+    to determine the comment category.
     """
+
     from .models import SchoolGradeComment
 
-    # ---------- 1️⃣ FETCH FROM DB ----------
-    qs = SchoolGradeComment.objects.filter(
-        school=school,
-        grade=grade,
-        comment_type=comment_type
+    comment_categories = {"A", "B", "C", "D", "F"}
+
+    grade = str(grade or "").strip().upper()
+
+    # Use the actual grade if it is one of the five categories.
+    # Otherwise, fall back to the student's average.
+    comment_category = (
+        grade
+        if grade in comment_categories
+        else get_grade_letter(average if average is not None else 0)
     )
 
-    # Prefer class-specific comments
-    if student.school_class:
-        class_qs = qs.filter(SchoolClass=student.school_class)
-        if class_qs.exists():
-            qs = class_qs
+    # First try comments saved for the actual grade.
+    # If none exist, try the derived comment category.
+    grades_to_try = [grade]
 
-    comment_list = list(qs.values_list("text", flat=True))
+    if comment_category != grade:
+        grades_to_try.append(comment_category)
 
-    # ---------- 2️⃣ USE DB COMMENTS ----------
-    if comment_list:
-        selected = rotate_list(
-            f"{school.id}-{comment_type}-{grade}",
-            comment_list
+    for lookup_grade in grades_to_try:
+
+        qs = SchoolGradeComment.objects.filter(
+            school=school,
+            grade=lookup_grade,
+            comment_type=comment_type
         )
-        return apply_placeholders(selected, student, term, session)
 
-    # ---------- 3️⃣ DEFAULT FALLBACK ----------
+        # Prefer class-specific comments.
+        if student.school_class:
+            class_qs = qs.filter(
+                SchoolClass=student.school_class
+            )
+
+            if class_qs.exists():
+                qs = class_qs
+
+        comment_list = list(
+            qs.values_list("text", flat=True)
+        )
+
+        if comment_list:
+            selected = rotate_list(
+                f"{school.id}-{comment_type}-{lookup_grade}",
+                comment_list
+            )
+
+            return apply_placeholders(
+                selected, student, term, session
+            )
+
+    # Use the existing personalised comment dictionaries.
     if comment_type == "principal":
-        default_list = PRINCIPAL_COMMENTS.get(grade, [])
+        default_list = PRINCIPAL_COMMENTS.get(
+            comment_category, []
+        )
     else:
-        default_list = TEACHER_COMMENTS.get(grade, [])
+        default_list = TEACHER_COMMENTS.get(
+            comment_category, []
+        )
 
     if default_list:
         selected = random.choice(default_list)
-        return apply_placeholders(selected, student, term, session)
 
-    # ---------- 4️⃣ FINAL FALLBACK ----------
-    return apply_placeholders("Keep improving, {name}.", student, term, session)
+        return apply_placeholders(
+            selected, student, term, session
+        )
+
+    return apply_placeholders(
+        "Keep improving, {name}.",
+        student, term, session
+    )
+
 
 
 
@@ -3234,6 +3272,7 @@ def build_student_result_context(
     # Generate new comments only when the average
     # moves into a different grade band.
     # -------------------------------------------------
+    
     result_comment = ResultComment.objects.filter(
         student=student,
         term=term,
@@ -3242,9 +3281,16 @@ def build_student_result_context(
 
     final_grade = get_cached_grade(avg)
 
+    comment_categories = {"A", "B", "C", "D", "F"}
+
+    comment_category = (
+        final_grade
+        if str(final_grade).strip().upper() in comment_categories
+        else get_grade_letter(avg)
+    )
+
     if not result_comment:
 
-        # No existing comments: generate them once.
         principal_comment = get_random_comment(
             school=school,
             student=student,
@@ -3252,6 +3298,7 @@ def build_student_result_context(
             term=term,
             session=session,
             comment_type="principal",
+            average=avg,
         )
 
         teacher_comment = get_random_comment(
@@ -3261,6 +3308,7 @@ def build_student_result_context(
             term=term,
             session=session,
             comment_type="teacher",
+            average=avg,
         )
 
         ResultComment.objects.create(
@@ -3268,7 +3316,7 @@ def build_student_result_context(
             school=school,
             term=term,
             session=session,
-            grade_band=final_grade,
+            grade_band=comment_category,
             principal_comment=principal_comment,
             teacher_comment=teacher_comment,
             is_locked=False,
@@ -3276,57 +3324,68 @@ def build_student_result_context(
 
     elif result_comment.is_locked:
 
-        # Locked comments must never change automatically.
+    # Never automatically change locked comments.
         principal_comment = result_comment.principal_comment
         teacher_comment = result_comment.teacher_comment
-
-    elif not result_comment.grade_band:
-
-        # Existing comments from before this update:
-        # preserve them and record their current grade.
-        result_comment.grade_band = final_grade
-        result_comment.save(update_fields=["grade_band"])
-
-        principal_comment = result_comment.principal_comment
-        teacher_comment = result_comment.teacher_comment
-
-    elif result_comment.grade_band != final_grade:
-
-        # The student's average has moved into another
-        # configured grade band. Generate new comments.
-        principal_comment = get_random_comment(
-            school=school,
-            student=student,
-            grade=final_grade,
-            term=term,
-            session=session,
-            comment_type="principal",
-        )
-
-        teacher_comment = get_random_comment(
-            school=school,
-            student=student,
-            grade=final_grade,
-            term=term,
-            session=session,
-            comment_type="teacher",
-        )
-
-        result_comment.grade_band = final_grade
-        result_comment.principal_comment = principal_comment
-        result_comment.teacher_comment = teacher_comment
-
-        result_comment.save(update_fields=[
-            "grade_band",
-            "principal_comment",
-            "teacher_comment",
-        ])
 
     else:
 
-        # Same grade band: reuse the existing comments.
-        principal_comment = result_comment.principal_comment
-        teacher_comment = result_comment.teacher_comment
+    # Detect old generic fallback comments.
+        old_generic_comment = (
+            (result_comment.principal_comment or "")
+            .strip().lower().startswith("keep improving")
+            or
+            (result_comment.teacher_comment or "")
+            .strip().lower().startswith("keep improving")
+        )
+
+        if (
+            result_comment.grade_band != comment_category
+            or old_generic_comment
+        ):
+
+            principal_comment = get_random_comment(
+                school=school,
+                student=student,
+                grade=final_grade,
+                term=term,
+                session=session,
+                comment_type="principal",
+                average=avg,
+            )
+
+            teacher_comment = get_random_comment(
+                school=school,
+                student=student,
+                grade=final_grade,
+                term=term,
+                session=session,
+                comment_type="teacher",
+                average=avg,
+            )
+
+            result_comment.grade_band = comment_category
+            result_comment.principal_comment = principal_comment
+            result_comment.teacher_comment = teacher_comment
+
+            result_comment.save(update_fields=[
+                "grade_band",
+                "principal_comment",
+                "teacher_comment",
+            ])
+
+        else:
+
+        # Keep existing personalised comments when the
+        # comment category has not changed.
+            principal_comment = result_comment.principal_comment
+            teacher_comment = result_comment.teacher_comment
+
+        # Backfill older records without changing their comments.
+            if not result_comment.grade_band:
+                result_comment.grade_band = comment_category
+                result_comment.save(update_fields=["grade_band"])
+
 
     # -------------------------------------------------
     # Result verification
@@ -3862,6 +3921,7 @@ def build_cumulative_result_context(student, session=None, shared_cache=None):
     avg_total = overall_total / total_subject_count if total_subject_count else 0
     overall_avg_grade = grade_from_score_dynamic(avg_total, student.school)
 
+    
     result_comment = ResultComment.objects.filter(
         student=student,
         term='CUMU',
@@ -3870,16 +3930,28 @@ def build_cumulative_result_context(student, session=None, shared_cache=None):
 
     final_grade = grade_from_score_dynamic(avg_total, school)
 
+    comment_categories = {"A", "B", "C", "D", "F"}
+
+# Use the actual grade if it is A, B, C, D or F.
+# For custom grades such as A1, B2, B3 or C4,
+# derive the comment category from the cumulative average.
+    comment_category = (
+        str(final_grade or "").strip().upper()
+        if str(final_grade or "").strip().upper() in comment_categories
+        else get_grade_letter(avg_total)
+    )
+
     if not result_comment:
 
-        # First cumulative result: generate comments.
+    # First cumulative result: generate comments.
         principal_comment = get_random_comment(
             school=school,
             student=student,
             grade=final_grade,
             term='CUMU',
             session=current_session,
-            comment_type='principal'
+            comment_type='principal',
+            average=avg_total,
         )
 
         teacher_comment = get_random_comment(
@@ -3888,7 +3960,8 @@ def build_cumulative_result_context(student, session=None, shared_cache=None):
             grade=final_grade,
             term='CUMU',
             session=current_session,
-            comment_type='teacher'
+            comment_type='teacher',
+            average=avg_total,
         )
 
         ResultComment.objects.create(
@@ -3896,7 +3969,7 @@ def build_cumulative_result_context(student, session=None, shared_cache=None):
             school=school,
             term='CUMU',
             session=current_session,
-            grade_band=final_grade,
+            grade_band=comment_category,
             principal_comment=principal_comment,
             teacher_comment=teacher_comment,
             is_locked=False
@@ -3904,55 +3977,69 @@ def build_cumulative_result_context(student, session=None, shared_cache=None):
 
     elif result_comment.is_locked:
 
-        # Never automatically change locked comments.
+    # Never automatically change locked comments.
         principal_comment = result_comment.principal_comment
         teacher_comment = result_comment.teacher_comment
-
-    elif not result_comment.grade_band:
-
-        # Preserve existing comments created before this update.
-        result_comment.grade_band = final_grade
-        result_comment.save(update_fields=['grade_band'])
-
-        principal_comment = result_comment.principal_comment
-        teacher_comment = result_comment.teacher_comment
-
-    elif result_comment.grade_band != final_grade:
-
-        # Cumulative average has moved into another grade band.
-        principal_comment = get_random_comment(
-            school=school,
-            student=student,
-            grade=final_grade,
-            term='CUMU',
-            session=current_session,
-            comment_type='principal'
-        )
-
-        teacher_comment = get_random_comment(
-            school=school,
-            student=student,
-            grade=final_grade,
-            term='CUMU',
-            session=current_session,
-            comment_type='teacher'
-        )
-
-        result_comment.grade_band = final_grade
-        result_comment.principal_comment = principal_comment
-        result_comment.teacher_comment = teacher_comment
-
-        result_comment.save(update_fields=[
-            'grade_band',
-            'principal_comment',
-            'teacher_comment'
-        ])
 
     else:
 
-        # Same cumulative grade: retain existing comments.
-        principal_comment = result_comment.principal_comment
-        teacher_comment = result_comment.teacher_comment
+    # Detect old generic fallback comments.
+        old_generic_comment = (
+            (result_comment.principal_comment or "")
+            .strip().lower().startswith("keep improving")
+            or
+            (result_comment.teacher_comment or "")
+            .strip().lower().startswith("keep improving")
+        )
+
+        if (
+            result_comment.grade_band != comment_category
+            or old_generic_comment
+        ):
+
+        # Generate new comments if the category changes
+        # or an old generic fallback comment is present.
+            principal_comment = get_random_comment(
+                school=school,
+                student=student,
+                grade=final_grade,
+                term='CUMU',
+                session=current_session,
+                comment_type='principal',
+                average=avg_total,
+            )
+
+            teacher_comment = get_random_comment(
+                school=school,
+                student=student,
+                grade=final_grade,
+                term='CUMU',
+                session=current_session,
+                comment_type='teacher',
+                average=avg_total,
+            )
+
+            result_comment.grade_band = comment_category
+            result_comment.principal_comment = principal_comment
+            result_comment.teacher_comment = teacher_comment
+
+            result_comment.save(update_fields=[
+                'grade_band',
+                'principal_comment',
+                'teacher_comment'
+            ])
+
+        else:
+
+        # Same category: retain the existing personalised comments.
+            principal_comment = result_comment.principal_comment
+            teacher_comment = result_comment.teacher_comment
+
+        # Backfill older records without changing their comments.
+            if not result_comment.grade_band:
+                result_comment.grade_band = comment_category
+                result_comment.save(update_fields=['grade_band'])
+
 
 
 
