@@ -1485,3 +1485,44 @@ updateNotificationCount();
     navigation.style.display = 'block';
 
 })();
+
+
+// ==========================================
+// FIX: ANDROID TRANSCRIPTS LINK NAVIGATION
+// Prevent the native print handler from
+// intercepting the Transcripts dashboard link.
+// ==========================================
+
+(function () {
+    document.addEventListener('click', function (event) {
+
+        var link = event.target.closest('a[href]');
+
+        if (!link) return;
+
+        var targetUrl;
+
+        try {
+            targetUrl = new URL(link.href, window.location.href);
+        } catch (error) {
+            return;
+        }
+
+        // Only handle the Student Transcripts list page.
+        if (
+            targetUrl.origin !== window.location.origin ||
+            targetUrl.pathname.replace(/\/+$/, '') !== '/results/transcripts'
+        ) {
+            return;
+        }
+
+        // Stop the Android injected print listener
+        // and allow normal page navigation.
+        event.preventDefault();
+        event.stopPropagation();
+        event.stopImmediatePropagation();
+
+        window.location.assign(targetUrl.href);
+
+    }, true);
+})();
