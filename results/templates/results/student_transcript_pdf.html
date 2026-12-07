@@ -409,67 +409,173 @@
             color: #64748b;
         }
 
-        @media print {
-            body {
-                -webkit-print-color-adjust: exact;
-                print-color-adjust: exact;
-            }
-        }
-
         /* ==========================================
-   TRANSCRIPT PRINT CLEANUP
-   Hide TECHCENTER app navigation and controls
+   TRANSCRIPT PDF / PRINT OPTIMIZATION
    ========================================== */
 
 @media print {
 
-    /* Hide Android top toolbar and its controls */
-    #techcenter-android-toolbar,
-    .techcenter-android-toolbar,
-    #tc-android-toolbar,
-    #tc-top-toolbar,
-    .tc-android-toolbar,
-    .tc-top-toolbar,
-
-    /* Hide bottom navigation */
-    #tc-fixed-bottom,
-    #tc-quick-menu,
-    #tc-bottom-nav,
-    .tc-bottom-nav,
-    .tc-fixed-bottom,
-    .tc-quick-menu,
-
-    /* Hide general navigation */
-    nav,
-    header:not(.school-header),
-    footer:not(.footer-note),
-
-    /* Hide zoom and theme controls */
-    .tc-zoom-controls,
-    .tc-theme-toggle,
-    .tc-dark-mode-toggle,
-    .tc-toolbar-controls {
-        display: none !important;
+    @page {
+        size: A4 portrait;
+        margin: 10mm;
     }
 
     html,
     body {
+        width: 100% !important;
         margin: 0 !important;
         padding: 0 !important;
         background: #ffffff !important;
+        overflow: visible !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
     }
 
+    /* Only the transcript document should print */
+    body > *:not(.transcript-document) {
+        display: none !important;
+    }
+
+    .transcript-document {
+        display: block !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        background: #ffffff !important;
+        overflow: visible !important;
+    }
+
+    /* Hide injected Android application controls */
+    [id*="toolbar" i],
+    [class*="toolbar" i],
+    [id*="bottom-nav" i],
+    [class*="bottom-nav" i],
+    [id*="quick-menu" i],
+    [class*="quick-menu" i],
+    [id*="fixed-bottom" i],
+    [class*="fixed-bottom" i],
+    [id*="zoom-control" i],
+    [class*="zoom-control" i] {
+        display: none !important;
+    }
+
+    /* Restore the actual transcript sections */
     .school-header,
     .student-panel,
     .session,
-    .closing-section {
+    .closing-section,
+    .footer-note {
         display: block !important;
+        position: static !important;
+        width: 100% !important;
+        max-width: 100% !important;
+    }
+
+    /* School heading */
+    .school-header {
+        margin-bottom: 12px !important;
+        padding-bottom: 9px !important;
+        break-inside: avoid;
+    }
+
+    .school-logo {
+        width: 65px !important;
+        height: 65px !important;
+    }
+
+    .school-name {
+        font-size: 18px !important;
+    }
+
+    /* Student information */
+    .student-panel {
+        margin-bottom: 12px !important;
+        padding: 9px !important;
+        break-inside: avoid;
+    }
+
+    /* Academic sessions */
+    .session {
+        margin-top: 12px !important;
+    }
+
+    .session-heading,
+    .class-label {
+        break-after: avoid;
+    }
+
+    /* Keep tables within A4 page width */
+    .results-table {
+        width: 100% !important;
+        max-width: 100% !important;
+        table-layout: fixed !important;
+        border-collapse: collapse !important;
+        margin-bottom: 10px !important;
+    }
+
+    .results-table th,
+    .results-table td {
+        font-size: 7px !important;
+        padding: 4px 2px !important;
+        white-space: normal !important;
+        overflow-wrap: break-word !important;
+        word-wrap: break-word !important;
+    }
+
+    .results-table th:first-child,
+    .results-table td:first-child {
+        width: 24% !important;
+    }
+
+    .results-table tr {
+        break-inside: avoid;
+    }
+
+    .summary-table,
+    .subject-highlights,
+    .signature-table {
+        width: 100% !important;
+        table-layout: fixed !important;
+    }
+
+    .summary-card,
+    .subject-highlights td {
+        padding: 6px 4px !important;
+    }
+
+    .comment-box {
+        break-inside: avoid;
+    }
+
+    .closing-section {
+        margin-top: 20px !important;
+        break-inside: avoid;
+    }
+
+    .approval-images {
+        min-height: 75px !important;
+    }
+
+    .stamp-image {
+        max-width: 85px !important;
+        max-height: 75px !important;
+    }
+
+    .signature-image {
+        max-width: 105px !important;
+        max-height: 48px !important;
+    }
+
+    .footer-note {
+        margin-top: 15px !important;
     }
 }
     </style>
 </head>
 
 <body>
+    <div class="transcript-document">
 
     <!-- SCHOOL LETTERHEAD -->
     <div class="school-header">
@@ -740,6 +846,7 @@
     {{ school.name }} | Official Academic Transcript
     <br>
     Page <pdf:pagenumber /> of <pdf:pagecount />
+</div>
 </div>
 
 </body>
