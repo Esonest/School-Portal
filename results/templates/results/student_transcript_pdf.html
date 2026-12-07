@@ -415,6 +415,57 @@
                 print-color-adjust: exact;
             }
         }
+
+        /* ==========================================
+   TRANSCRIPT PRINT CLEANUP
+   Hide TECHCENTER app navigation and controls
+   ========================================== */
+
+@media print {
+
+    /* Hide Android top toolbar and its controls */
+    #techcenter-android-toolbar,
+    .techcenter-android-toolbar,
+    #tc-android-toolbar,
+    #tc-top-toolbar,
+    .tc-android-toolbar,
+    .tc-top-toolbar,
+
+    /* Hide bottom navigation */
+    #tc-fixed-bottom,
+    #tc-quick-menu,
+    #tc-bottom-nav,
+    .tc-bottom-nav,
+    .tc-fixed-bottom,
+    .tc-quick-menu,
+
+    /* Hide general navigation */
+    nav,
+    header:not(.school-header),
+    footer:not(.footer-note),
+
+    /* Hide zoom and theme controls */
+    .tc-zoom-controls,
+    .tc-theme-toggle,
+    .tc-dark-mode-toggle,
+    .tc-toolbar-controls {
+        display: none !important;
+    }
+
+    html,
+    body {
+        margin: 0 !important;
+        padding: 0 !important;
+        background: #ffffff !important;
+    }
+
+    .school-header,
+    .student-panel,
+    .session,
+    .closing-section {
+        display: block !important;
+    }
+}
     </style>
 </head>
 
