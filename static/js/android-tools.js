@@ -1526,3 +1526,69 @@ updateNotificationCount();
 
     }, true);
 })();
+
+
+/* ==========================================
+   TECHCENTER ANDROID — HIDE APP NAVIGATION
+   WHEN PRINTING OR SAVING PDF
+========================================== */
+
+(function () {
+    'use strict';
+
+    const printStyle = document.createElement('style');
+
+    printStyle.id = 'tc-android-print-navigation-fix';
+
+    printStyle.textContent = `
+        @media print {
+
+            /* Android top toolbar:
+               zoom, dark/light mode and Alerts */
+            #android-display-toolbar,
+
+            /* Android role-based bottom navigation */
+            #techcenter-app-navigation,
+
+            /* Navigation popup and its contents */
+            #tc-role-nav-popup,
+            #tc-role-nav-items,
+            .tc-role-nav-link,
+            .tc-role-nav-settings,
+            .tc-role-popup-link,
+
+            /* Android notification popups */
+            #tc-push-popup,
+            #tc-guest-push-popup,
+            #android-notification-overlay {
+
+                display: none !important;
+                visibility: hidden !important;
+
+                position: absolute !important;
+                left: -10000px !important;
+                top: -10000px !important;
+
+                width: 0 !important;
+                height: 0 !important;
+
+                margin: 0 !important;
+                padding: 0 !important;
+
+                overflow: hidden !important;
+            }
+
+            /* Remove space reserved for Android navigation */
+            html.tc-has-role-nav body {
+                padding-bottom: 0 !important;
+            }
+
+            html.tc-has-role-nav {
+                scroll-padding-bottom: 0 !important;
+            }
+        }
+    `;
+
+    document.head.appendChild(printStyle);
+
+})();
