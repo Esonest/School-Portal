@@ -115,6 +115,27 @@
         </a>
       </div>
 
+
+      <!-- Class Broadsheet -->
+      <div class="bg-white p-6 rounded-2xl border border-gray-100 shadow-md hover:shadow-lg hover:-translate-y-1 transition duration-300">
+        <div class="flex items-center mb-4">
+          <svg class="w-6 h-6 text-indigo-600 mr-2" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 5h16M4 10h16M4 15h10M4 20h16M18 14l2 2 3-3" />
+          </svg>
+          <h2 class="text-lg font-semibold text-gray-800">Class Broadsheet</h2>
+        </div>
+
+        <p class="text-gray-500 text-sm mb-4">
+          View class performance, subject scores, averages and student positions.
+        </p>
+
+        <a href="{% url 'results:broadsheet_class_selection' school.id %}"
+           class="block bg-gradient-to-r from-indigo-500 to-indigo-600 text-white py-2 rounded-lg text-center hover:from-indigo-600 hover:to-indigo-700 transition">
+          📊 View Broadsheet
+        </a>
+      </div>
+
+
       <!-- Termly Reports -->
       <div class="bg-white p-6 rounded-2xl border border-gray-100 shadow-md hover:shadow-lg hover:-translate-y-1 transition duration-300">
         <div class="flex items-center mb-4">

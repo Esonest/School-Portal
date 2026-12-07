@@ -1,0 +1,695 @@
+
+{% load custom_filters %}
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+
+    <title>Academic Transcript - {{ student.user.get_full_name|default:student.user.username }}</title>
+
+    <style>
+        @page {
+    size: A4;
+    margin: 14mm 15mm 18mm 15mm;
+}
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: Helvetica, Arial, sans-serif;
+            font-size: 9px;
+            line-height: 1.5;
+            color: #243247;
+            margin: 0;
+            background: #ffffff;
+        }
+
+        .school-header {
+            width: 100%;
+            border-bottom: 3px solid #1e40af;
+            padding-bottom: 13px;
+            margin-bottom: 18px;
+        }
+
+        .header-table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        .logo-cell {
+            width: 95px;
+            vertical-align: middle;
+            text-align: left;
+        }
+
+        .school-logo {
+            width: 78px;
+            height: 78px;
+            object-fit: contain;
+        }
+
+        .school-info {
+            text-align: center;
+            vertical-align: middle;
+        }
+
+        .school-name {
+            font-size: 21px;
+            font-weight: bold;
+            color: #173b7a;
+            text-transform: uppercase;
+            margin: 0 0 4px;
+        }
+
+        .school-motto {
+            font-size: 9px;
+            color: #64748b;
+            font-style: italic;
+            margin: 0 0 7px;
+        }
+
+        .document-title {
+            display: inline-block;
+            background: #173b7a;
+            color: white;
+            padding: 6px 17px;
+            font-size: 11px;
+            font-weight: bold;
+            letter-spacing: 1.3px;
+            margin-top: 3px;
+        }
+
+        .student-panel {
+            background: #f1f5f9;
+            border: 1px solid #dbe4ef;
+            border-left: 4px solid #2563eb;
+            padding: 12px 14px;
+            margin-bottom: 19px;
+        }
+
+        .section-label {
+            font-size: 10px;
+            color: #173b7a;
+            font-weight: bold;
+            text-transform: uppercase;
+            margin-bottom: 9px;
+            letter-spacing: .5px;
+        }
+
+        .student-info-table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        .student-info-table td {
+            padding: 4px 5px;
+            vertical-align: top;
+        }
+
+        .detail-label {
+            color: #64748b;
+            font-weight: bold;
+            width: 18%;
+        }
+
+        .detail-value {
+            color: #1e293b;
+            font-weight: bold;
+            width: 32%;
+        }
+
+        .session {
+            margin-top: 18px;
+            page-break-inside: auto;
+        }
+
+        .session-heading {
+            background: #173b7a;
+            color: white;
+            padding: 9px 12px;
+            margin-bottom: 10px;
+            font-size: 12px;
+            font-weight: bold;
+            border-left: 5px solid #60a5fa;
+        }
+
+        .class-label {
+            background: #eff6ff;
+            border: 1px solid #dbeafe;
+            color: #1e40af;
+            padding: 7px 10px;
+            margin-bottom: 10px;
+            font-size: 9px;
+            font-weight: bold;
+        }
+
+        .results-table {
+            width: 100%;
+            border-collapse: collapse;
+            table-layout: auto;
+            margin-bottom: 13px;
+        }
+
+        .results-table thead {
+            display: table-header-group;
+        }
+
+        .results-table th {
+            background: #e8eef8;
+            color: #173b7a;
+            border: 1px solid #cbd5e1;
+            padding: 7px 4px;
+            text-align: center;
+            font-size: 8px;
+            font-weight: bold;
+        }
+
+        .results-table th.subject-heading {
+            text-align: left;
+            padding-left: 8px;
+        }
+
+        .results-table td {
+            border: 1px solid #dbe3ed;
+            padding: 6px 4px;
+            text-align: center;
+            color: #334155;
+            font-size: 8px;
+        }
+
+        .results-table td:first-child {
+            text-align: left;
+            padding-left: 8px;
+            font-weight: bold;
+            color: #1e293b;
+        }
+
+        .results-table tbody tr:nth-child(even) {
+            background: #f8fafc;
+        }
+
+        .annual-average {
+            background: #eff6ff;
+            color: #1e40af !important;
+            font-weight: bold;
+        }
+
+        .annual-grade {
+            font-weight: bold;
+            color: #173b7a !important;
+        }
+
+        .summary-title {
+            color: #173b7a;
+            font-size: 10px;
+            font-weight: bold;
+            text-transform: uppercase;
+            margin: 13px 0 7px;
+            letter-spacing: .4px;
+        }
+
+        .summary-table {
+            width: 100%;
+            border-collapse: separate;
+            border-spacing: 5px;
+            margin: 0 -5px 12px;
+        }
+
+        .summary-card {
+            width: 25%;
+            background: #f1f5f9;
+            border: 1px solid #dbe4ef;
+            padding: 9px 7px;
+            text-align: center;
+            vertical-align: middle;
+        }
+
+        .summary-card.highlight {
+            background: #eaf2ff;
+            border-color: #bfdbfe;
+        }
+
+        .summary-card .label {
+            display: block;
+            font-size: 7px;
+            color: #64748b;
+            font-weight: bold;
+            text-transform: uppercase;
+            margin-bottom: 4px;
+        }
+
+        .summary-card .value {
+            display: block;
+            font-size: 13px;
+            color: #173b7a;
+            font-weight: bold;
+        }
+
+        .subject-highlights {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 12px;
+        }
+
+        .subject-highlights td {
+            width: 50%;
+            padding: 9px 11px;
+            border: 1px solid #dbe4ef;
+            background: #f8fafc;
+        }
+
+        .subject-highlights strong {
+            display: block;
+            font-size: 8px;
+            color: #64748b;
+            margin-bottom: 3px;
+            text-transform: uppercase;
+        }
+
+        .subject-highlights span {
+            font-size: 10px;
+            color: #173b7a;
+            font-weight: bold;
+        }
+
+        .comment-box {
+            border: 1px solid #dbe4ef;
+            border-left: 4px solid #2563eb;
+            background: #f8fafc;
+            padding: 9px 11px;
+            margin-top: 9px;
+            page-break-inside: avoid;
+        }
+
+        .comment-box.teacher {
+            border-left-color: #7c3aed;
+        }
+
+        .comment-title {
+            color: #173b7a;
+            font-size: 8px;
+            font-weight: bold;
+            text-transform: uppercase;
+            margin-bottom: 4px;
+        }
+
+        .comment-box p {
+            margin: 0;
+            color: #334155;
+            font-size: 9px;
+        }
+
+        .closing-section {
+            margin-top: 30px;
+            page-break-inside: avoid;
+        }
+
+        .closing-message {
+            text-align: center;
+            color: #64748b;
+            font-size: 9px;
+            font-style: italic;
+            border-top: 1px solid #dbe4ef;
+            padding-top: 12px;
+            margin-bottom: 25px;
+        }
+
+        .signature-table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        .signature-table td {
+            width: 50%;
+            text-align: center;
+            vertical-align: bottom;
+            padding: 8px 15px;
+        }
+
+        .signature-image {
+            max-width: 135px;
+            max-height: 55px;
+            object-fit: contain;
+            margin-bottom: 4px;
+        }
+
+        .stamp-image {
+            max-width: 105px;
+            max-height: 85px;
+            object-fit: contain;
+            margin-bottom: 3px;
+        }
+
+        .official-approval {
+    text-align: center;
+    vertical-align: bottom;
+    width: 50%;
+}
+
+.approval-images {
+    min-height: 90px;
+    position: relative;
+    text-align: center;
+}
+
+.stamp-image {
+    width: 100px;
+    height: 85px;
+}
+
+.signature-image {
+    width: 120px;
+    height: 55px;
+    margin-left: -25px;
+}
+
+.official-stamp-label {
+    font-size: 9px;
+    font-weight: bold;
+    border-top: 1px solid #333;
+    padding-top: 5px;
+    margin-top: 5px;
+}
+
+        .signature-line {
+            border-top: 1px solid #334155;
+            width: 75%;
+            margin: 5px auto 5px;
+        }
+
+        .signature-caption {
+            font-size: 8px;
+            color: #475569;
+            font-weight: bold;
+            text-transform: uppercase;
+        }
+
+        .official-stamp-label {
+            font-size: 8px;
+            color: #475569;
+            font-weight: bold;
+            text-transform: uppercase;
+        }
+
+        .footer-note {
+            text-align: center;
+            color: #94a3b8;
+            font-size: 7px;
+            margin-top: 24px;
+            border-top: 1px solid #e2e8f0;
+            padding-top: 7px;
+        }
+
+        .empty-results {
+            text-align: center;
+            padding: 30px;
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            color: #64748b;
+        }
+
+        @media print {
+            body {
+                -webkit-print-color-adjust: exact;
+                print-color-adjust: exact;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    <!-- SCHOOL LETTERHEAD -->
+    <div class="school-header">
+        <table class="header-table">
+            <tr>
+                <td class="logo-cell">
+                    {% if school.logo %}
+                        <img
+                            src="{{ school.logo.url }}"
+                            class="school-logo"
+                            alt="School Logo"
+                        >
+                    {% endif %}
+                </td>
+
+                <td class="school-info">
+                    <div class="school-name">{{ school.name }}</div>
+
+                    {% if school.motto %}
+                        <div class="school-motto">
+                            "{{ school.motto }}"
+                        </div>
+                    {% endif %}
+
+                    <div class="document-title">
+                        ACADEMIC TRANSCRIPT
+                    </div>
+                </td>
+
+                <td class="logo-cell"></td>
+            </tr>
+        </table>
+    </div>
+
+    <!-- STUDENT INFORMATION -->
+    <div class="student-panel">
+
+        <div class="section-label">
+            Student Information
+        </div>
+
+        <table class="student-info-table">
+            <tr>
+                <td class="detail-label">Student Name:</td>
+                <td class="detail-value">
+                    {{ student.user.get_full_name|default:student.user.username }}
+                </td>
+
+                <td class="detail-label">Admission No:</td>
+                <td class="detail-value">
+                    {{ student.admission_no|default:"-" }}
+                </td>
+            </tr>
+
+            <tr>
+                <td class="detail-label">School:</td>
+                <td class="detail-value">{{ school.name }}</td>
+
+                <td class="detail-label">Document:</td>
+                <td class="detail-value">Official Transcript</td>
+            </tr>
+        </table>
+
+    </div>
+
+    <!-- ACADEMIC RECORDS -->
+    {% if session_results %}
+
+        {% for report in session_results %}
+            {% with result=report.result %}
+
+                <div class="session">
+
+                    <div class="session-heading">
+                        ACADEMIC SESSION: {{ report.session }}
+                    </div>
+
+                    {% if result.exam_class %}
+                        <div class="class-label">
+                            CLASS: {{ result.exam_class.name }}
+                        </div>
+                    {% endif %}
+
+                    <!-- SUBJECT PERFORMANCE TABLE -->
+                    <table class="results-table">
+
+                        <thead>
+                            <tr>
+                                <th rowspan="2" class="subject-heading">
+                                    SUBJECT
+                                </th>
+
+                                {% for term in result.terms %}
+                                    <th colspan="3">{{ term }}</th>
+                                {% endfor %}
+
+                                <th rowspan="2">ANNUAL<br>AVERAGE</th>
+                                <th rowspan="2">GRADE</th>
+                            </tr>
+
+                            <tr>
+                                {% for term in result.terms %}
+                                    <th>CA</th>
+                                    <th>EXAM</th>
+                                    <th>TOTAL</th>
+                                {% endfor %}
+                            </tr>
+                        </thead>
+
+                        <tbody>
+
+                            {% for subject, data in result.subjects.items %}
+                                <tr>
+
+                                    <td>{{ subject }}</td>
+
+                                    {% for term in result.terms %}
+                                        {% with tdata=data|get_item:term %}
+                                            <td>{{ tdata.ca|default:"-" }}</td>
+                                            <td>{{ tdata.exam|default:"-" }}</td>
+                                            <td>{{ tdata.total|default:"-" }}</td>
+                                        {% endwith %}
+                                    {% endfor %}
+
+                                    <td class="annual-average">
+                                        {{ data.Average|floatformat:2 }}
+                                    </td>
+
+                                    <td class="annual-grade">
+                                        {{ data.AverageGrade|default:"-" }}
+                                    </td>
+
+                                </tr>
+                            {% endfor %}
+
+                        </tbody>
+                    </table>
+
+                    <!-- OVERALL PERFORMANCE -->
+                    <div class="summary-title">
+                        Academic Performance Summary
+                    </div>
+
+                    <table class="summary-table">
+                        <tr>
+
+                            <td class="summary-card">
+                                <span class="label">Overall Total</span>
+                                <span class="value">
+                                    {{ result.overall_total|default:"-" }}
+                                </span>
+                            </td>
+
+                            <td class="summary-card highlight">
+                                <span class="label">Overall Average</span>
+                                <span class="value">
+                                    {{ result.avg_total|floatformat:2 }}
+                                </span>
+                            </td>
+
+                            <td class="summary-card">
+                                <span class="label">Overall Grade</span>
+                                <span class="value">
+                                    {{ result.overall_avg_grade|default:"-" }}
+                                </span>
+                            </td>
+
+                        </tr>
+                    </table>
+
+                    <!-- SUBJECT HIGHLIGHTS -->
+                    <table class="subject-highlights">
+                        <tr>
+                            <td>
+                                <strong>Best Performing Subject</strong>
+                                <span>{{ result.best_subject|default:"-" }}</span>
+                            </td>
+
+                            <td>
+                                <strong>Subject Requiring Improvement</strong>
+                                <span>{{ result.weak_subject|default:"-" }}</span>
+                            </td>
+                        </tr>
+                    </table>
+
+                    <!-- COMMENTS -->
+                    {% if result.principal_comment %}
+                        <div class="comment-box">
+                            <div class="comment-title">
+                                Headteacher's Comment
+                            </div>
+
+                            <p>{{ result.principal_comment }}</p>
+                        </div>
+                    {% endif %}
+
+                    {% if result.teacher_comment %}
+                        <div class="comment-box teacher">
+                            <div class="comment-title">
+                                Class Teacher's Comment
+                            </div>
+
+                            <p>{{ result.teacher_comment }}</p>
+                        </div>
+                    {% endif %}
+
+                </div>
+
+            {% endwith %}
+        {% endfor %}
+
+    {% else %}
+
+        <div class="empty-results">
+            No academic results are available for this student.
+        </div>
+
+    {% endif %}
+
+    <!-- OFFICIAL AUTHENTICATION -->
+    {% if session_results %}
+        <div class="closing-section">
+
+            <div class="closing-message">
+                This transcript is an official record of the student's
+                academic performance as maintained by the school.
+            </div>
+
+            <table class="signature-table">
+                <tr>
+
+                             <!-- OFFICIAL SCHOOL STAMP AND HEADTEACHER'S SIGNATURE -->
+<td class="official-approval">
+
+    <div class="approval-images">
+
+        {% if school.stamp %}
+            <img
+                src="{{ school.stamp.url }}"
+                class="stamp-image"
+                alt="Official School Stamp"
+            >
+        {% endif %}
+
+        {% if school.signature %}
+            <img
+                src="{{ school.signature.url }}"
+                class="signature-image"
+                alt="Headteacher's Signature"
+            >
+        {% endif %}
+
+    </div>
+
+    <div class="official-stamp-label">
+        Official School Stamp & Headteacher's Signature
+    </div>
+
+</td>
+
+                </tr>
+            </table>
+
+        </div>
+    {% endif %}
+
+    <div class="footer-note">
+    {{ school.name }} | Official Academic Transcript
+    <br>
+    Page <pdf:pagenumber /> of <pdf:pagecount />
+</div>
+
+</body>
+</html>

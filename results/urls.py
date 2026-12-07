@@ -91,6 +91,36 @@ urlpatterns = [
     path("school/<int:school_id>/class/<int:class_id>/bulk-cumulative/",views.bulk_class_cumulative_results_view,name="bulk_class_cumulative_results"),
 
     path("student/<int:student_id>/cumulative/pdf/",views.student_cumulative_result_pdf,name="student_cumulative_result_pdf"),
+
+    path(
+        "transcripts/",
+        views.transcript_student_list,
+        name="transcript_student_list",
+    ),
+
+    path(
+        "transcripts/<int:student_id>/",
+        views.student_transcript_view,
+        name="student_transcript_view",
+    ),
+
+    path(
+        "transcripts/<int:student_id>/pdf/",
+        views.student_transcript_pdf,
+        name="student_transcript_pdf",
+    ),
+
+    path(
+        "broadsheet/<int:school_id>/<int:class_id>/",
+        views.class_broadsheet_view,
+        name="class_broadsheet",
+    ),
+
+    path(
+        "broadsheet/select/<int:school_id>/",
+        views.broadsheet_class_selection_view,
+        name="broadsheet_class_selection",
+    ),
 ]
 
     

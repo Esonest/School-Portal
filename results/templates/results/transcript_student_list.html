@@ -1,0 +1,611 @@
+
+{% extends "accounts/base.html" %}
+
+{% block content %}
+
+<style>
+    .transcript-list-page {
+        max-width: 1150px;
+        margin: auto;
+        padding: 24px 16px 40px;
+    }
+
+    .transcript-header {
+        background: linear-gradient(135deg, #1d4ed8, #4338ca);
+        color: white;
+        padding: 26px;
+        border-radius: 20px;
+        margin-bottom: 24px;
+        box-shadow: 0 8px 20px rgba(37, 99, 235, .15);
+    }
+
+    .transcript-header h2 {
+        font-size: 25px;
+        font-weight: 800;
+        margin-bottom: 6px;
+    }
+
+    .transcript-header p {
+        font-size: 14px;
+        opacity: .9;
+    }
+
+    .transcript-toolbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 14px;
+        flex-wrap: wrap;
+        margin-bottom: 18px;
+    }
+
+    .transcript-search {
+        position: relative;
+        flex: 1;
+        min-width: 220px;
+        max-width: 450px;
+    }
+
+    .transcript-search input {
+        width: 100%;
+        padding: 13px 16px 13px 43px;
+        border: 1px solid #e5e7eb;
+        border-radius: 12px;
+        outline: none;
+        background: white;
+        font-size: 14px;
+        transition: .2s;
+    }
+
+    .transcript-search input:focus {
+        border-color: #2563eb;
+        box-shadow: 0 0 0 3px rgba(37, 99, 235, .1);
+    }
+
+    .transcript-search span {
+        position: absolute;
+        left: 15px;
+        top: 12px;
+        color: #9ca3af;
+        font-size: 17px;
+    }
+
+    .transcript-count {
+        color: #64748b;
+        font-size: 13px;
+        font-weight: 600;
+    }
+
+    .transcript-table-wrapper {
+        background: white;
+        border: 1px solid #e5e7eb;
+        border-radius: 16px;
+        overflow: hidden;
+        box-shadow: 0 4px 12px rgba(15, 23, 42, .04);
+    }
+
+    .transcript-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 14px;
+    }
+
+    .transcript-table thead {
+        background: #f8fafc;
+        color: #475569;
+    }
+
+    .transcript-table th {
+        padding: 15px 18px;
+        text-align: left;
+        font-size: 12px;
+        text-transform: uppercase;
+        letter-spacing: .04em;
+        font-weight: 700;
+        white-space: nowrap;
+    }
+
+    .transcript-table td {
+        padding: 16px 18px;
+        border-top: 1px solid #f1f5f9;
+        color: #334155;
+    }
+
+    .transcript-table tbody tr {
+        transition: background .2s;
+    }
+
+    .transcript-table tbody tr:hover {
+        background: #f8fafc;
+    }
+
+    .student-name {
+        font-weight: 700;
+        color: #1e293b;
+    }
+
+    .admission-number {
+        display: inline-block;
+        background: #eff6ff;
+        color: #1d4ed8;
+        padding: 5px 10px;
+        border-radius: 7px;
+        font-size: 12px;
+        font-weight: 700;
+    }
+
+    .school-name {
+        color: #64748b;
+    }
+
+    .view-transcript-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 7px;
+        background: #2563eb;
+        color: white !important;
+        padding: 9px 14px;
+        border-radius: 9px;
+        font-size: 12px;
+        font-weight: 700;
+        text-decoration: none !important;
+        transition: .2s;
+        white-space: nowrap;
+    }
+
+    .view-transcript-btn:hover {
+        background: #1d4ed8;
+        transform: translateY(-1px);
+    }
+
+    .transcript-empty {
+        background: white;
+        border: 1px dashed #cbd5e1;
+        border-radius: 16px;
+        padding: 45px 20px;
+        text-align: center;
+        color: #64748b;
+    }
+
+    .transcript-empty .empty-icon {
+        font-size: 38px;
+        margin-bottom: 12px;
+    }
+
+    .pagination-container {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+        margin-top: 20px;
+    }
+
+    .pagination-info {
+        color: #64748b;
+        font-size: 13px;
+    }
+
+    .pagination-controls {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-wrap: wrap;
+    }
+
+    .pagination-controls button {
+        min-width: 36px;
+        height: 36px;
+        padding: 0 10px;
+        border: 1px solid #e2e8f0;
+        border-radius: 9px;
+        background: white;
+        color: #475569;
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+    }
+
+    .pagination-controls button:hover:not(:disabled) {
+        border-color: #2563eb;
+        color: #2563eb;
+    }
+
+    .pagination-controls button.active {
+        background: #2563eb;
+        border-color: #2563eb;
+        color: white;
+    }
+
+    .pagination-controls button:disabled {
+        opacity: .4;
+        cursor: not-allowed;
+    }
+
+    .mobile-student-list {
+        display: none;
+    }
+
+    @media (max-width: 700px) {
+        .transcript-list-page {
+            padding: 16px 12px 30px;
+        }
+
+        .transcript-header {
+            padding: 21px 18px;
+            border-radius: 16px;
+        }
+
+        .transcript-header h2 {
+            font-size: 21px;
+        }
+
+        .transcript-toolbar {
+            align-items: stretch;
+        }
+
+        .transcript-search {
+            max-width: none;
+        }
+
+        .transcript-table-wrapper {
+            display: none;
+        }
+
+        .mobile-student-list {
+            display: grid;
+            gap: 12px;
+        }
+
+        .mobile-student-card {
+            background: white;
+            border: 1px solid #e5e7eb;
+            border-radius: 14px;
+            padding: 16px;
+            box-shadow: 0 3px 9px rgba(15, 23, 42, .04);
+        }
+
+        .mobile-student-name {
+            font-size: 15px;
+            font-weight: 800;
+            color: #1e293b;
+            margin-bottom: 12px;
+            overflow-wrap: anywhere;
+        }
+
+        .mobile-student-detail {
+            display: flex;
+            justify-content: space-between;
+            gap: 12px;
+            padding: 8px 0;
+            border-top: 1px solid #f1f5f9;
+            font-size: 13px;
+        }
+
+        .mobile-student-detail span:first-child {
+            color: #64748b;
+        }
+
+        .mobile-student-detail span:last-child {
+            color: #334155;
+            font-weight: 600;
+            text-align: right;
+            overflow-wrap: anywhere;
+        }
+
+        .mobile-student-card .view-transcript-btn {
+            width: 100%;
+            margin-top: 13px;
+            padding: 11px;
+        }
+
+        .pagination-container {
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .pagination-controls {
+            justify-content: center;
+        }
+    }
+</style>
+
+<div class="transcript-list-page">
+
+    <!-- Header -->
+    <div class="transcript-header">
+        <h2>Student Transcripts</h2>
+        <p>Search students and access their complete academic transcripts.</p>
+    </div>
+
+    {% if students %}
+
+        <!-- Search and count -->
+        <div class="transcript-toolbar">
+
+            <div class="transcript-search">
+                <span>⌕</span>
+                <input
+                    type="search"
+                    id="studentSearch"
+                    placeholder="Search by student name, admission number or school..."
+                    autocomplete="off"
+                >
+            </div>
+
+            <div class="transcript-count" id="studentCount">
+                {{ students|length }} student(s)
+            </div>
+
+        </div>
+
+        <!-- Desktop table -->
+        <div class="transcript-table-wrapper">
+            <table class="transcript-table">
+                <thead>
+                    <tr>
+                        <th>Student</th>
+                        <th>Admission Number</th>
+                        <th>School</th>
+                        <th>Action</th>
+                    </tr>
+                </thead>
+
+                <tbody id="studentTableBody">
+                    {% for student in students %}
+                    <tr class="student-entry"
+                        data-search="{{ student.user.get_full_name|default:student.user.username }} {{ student.admission_no }} {{ student.school.name }}">
+
+                        <td>
+                            <div class="student-name">
+                                {{ student.user.get_full_name|default:student.user.username }}
+                            </div>
+                        </td>
+
+                        <td>
+                            <span class="admission-number">
+                                {{ student.admission_no|default:"-" }}
+                            </span>
+                        </td>
+
+                        <td>
+                            <span class="school-name">
+                                {{ student.school.name|default:"-" }}
+                            </span>
+                        </td>
+
+                        <td>
+                            <a
+                                href="{% url 'results:student_transcript_view' student.id %}"
+                                class="view-transcript-btn"
+                            >
+                                View Transcript →
+                            </a>
+                        </td>
+
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <!-- Mobile student cards -->
+        <div class="mobile-student-list" id="mobileStudentList">
+
+            {% for student in students %}
+            <div class="mobile-student-card student-entry"
+                 data-search="{{ student.user.get_full_name|default:student.user.username }} {{ student.admission_no }} {{ student.school.name }}">
+
+                <div class="mobile-student-name">
+                    {{ student.user.get_full_name|default:student.user.username }}
+                </div>
+
+                <div class="mobile-student-detail">
+                    <span>Admission No.</span>
+                    <span>{{ student.admission_no|default:"-" }}</span>
+                </div>
+
+                <div class="mobile-student-detail">
+                    <span>School</span>
+                    <span>{{ student.school.name|default:"-" }}</span>
+                </div>
+
+                <a
+                    href="{% url 'results:student_transcript_view' student.id %}"
+                    class="view-transcript-btn"
+                >
+                    View Transcript →
+                </a>
+
+            </div>
+            {% endfor %}
+
+        </div>
+
+        <!-- No search results -->
+        <div id="noSearchResults" class="transcript-empty" hidden>
+            <div class="empty-icon">🔍</div>
+            <h3 class="font-bold text-gray-800 mb-1">No matching students</h3>
+            <p class="text-sm">Try another student name, admission number or school.</p>
+        </div>
+
+        <!-- Pagination -->
+        <div class="pagination-container" id="paginationContainer">
+
+            <div class="pagination-info" id="paginationInfo"></div>
+
+            <div class="pagination-controls">
+                <button type="button" id="prevPage">Previous</button>
+                <div id="pageNumbers" class="flex gap-1"></div>
+                <button type="button" id="nextPage">Next</button>
+            </div>
+
+        </div>
+
+    {% else %}
+
+        <div class="transcript-empty">
+            <div class="empty-icon">📚</div>
+            <h3 class="font-bold text-gray-800 mb-2">No students found</h3>
+            <p class="text-sm">There are currently no students available for transcripts.</p>
+        </div>
+
+    {% endif %}
+
+</div>
+
+{% if students %}
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+
+    const searchInput = document.getElementById("studentSearch");
+    const countDisplay = document.getElementById("studentCount");
+    const paginationInfo = document.getElementById("paginationInfo");
+    const paginationContainer = document.getElementById("paginationContainer");
+    const noResults = document.getElementById("noSearchResults");
+
+    const prevButton = document.getElementById("prevPage");
+    const nextButton = document.getElementById("nextPage");
+    const pageNumbers = document.getElementById("pageNumbers");
+
+    // Use only desktop table rows as the source for counting and pagination.
+const entries = Array.from(
+    document.querySelectorAll("#studentTableBody .student-entry")
+);
+
+const mobileEntries = Array.from(
+    document.querySelectorAll("#mobileStudentList .student-entry")
+);
+    const pageSize = 10;
+    let currentPage = 1;
+    let filteredEntries = [...entries];
+
+    function filterStudents() {
+        const searchTerm = searchInput.value.trim().toLowerCase();
+
+        filteredEntries = entries.filter(function (entry) {
+            return (entry.dataset.search || "")
+                .toLowerCase()
+                .includes(searchTerm);
+        });
+
+        currentPage = 1;
+        renderStudents();
+    }
+
+   function renderStudents() {
+
+    // Hide all desktop rows and mobile cards.
+    entries.forEach(entry => entry.style.display = "none");
+    mobileEntries.forEach(entry => entry.style.display = "none");
+
+    const totalStudents = filteredEntries.length;
+    const totalPages = Math.ceil(totalStudents / pageSize);
+
+    if (totalStudents === 0) {
+        noResults.hidden = false;
+        paginationContainer.style.display = "none";
+        countDisplay.textContent = "0 students found";
+        return;
+    }
+
+    noResults.hidden = true;
+    paginationContainer.style.display = "flex";
+
+    if (currentPage > totalPages) {
+        currentPage = totalPages;
+    }
+
+    const startIndex = (currentPage - 1) * pageSize;
+    const endIndex = Math.min(startIndex + pageSize, totalStudents);
+
+    const visibleEntries = filteredEntries.slice(startIndex, endIndex);
+
+    // Display corresponding desktop rows and mobile cards.
+    visibleEntries.forEach(entry => {
+        entry.style.display = "";
+
+        const index = entries.indexOf(entry);
+
+        if (mobileEntries[index]) {
+            mobileEntries[index].style.display = "";
+        }
+    });
+
+    countDisplay.textContent = totalStudents + " student(s) found";
+
+    paginationInfo.textContent =
+        "Showing " + (startIndex + 1) +
+        "–" + endIndex +
+        " of " + totalStudents + " students";
+
+    prevButton.disabled = currentPage === 1;
+    nextButton.disabled = currentPage === totalPages;
+
+    renderPageNumbers(totalPages);
+}
+
+    function renderPageNumbers(totalPages) {
+
+        pageNumbers.innerHTML = "";
+
+        let startPage = Math.max(1, currentPage - 2);
+        let endPage = Math.min(totalPages, currentPage + 2);
+
+        if (currentPage <= 2) {
+            endPage = Math.min(totalPages, 5);
+        }
+
+        if (currentPage >= totalPages - 1) {
+            startPage = Math.max(1, totalPages - 4);
+        }
+
+        for (let page = startPage; page <= endPage; page++) {
+
+            const button = document.createElement("button");
+
+            button.type = "button";
+            button.textContent = page;
+
+            if (page === currentPage) {
+                button.classList.add("active");
+                button.setAttribute("aria-current", "page");
+            }
+
+            button.addEventListener("click", function () {
+                currentPage = page;
+                renderStudents();
+            });
+
+            pageNumbers.appendChild(button);
+        }
+    }
+
+    searchInput.addEventListener("input", filterStudents);
+
+    prevButton.addEventListener("click", function () {
+        if (currentPage > 1) {
+            currentPage--;
+            renderStudents();
+        }
+    });
+
+    nextButton.addEventListener("click", function () {
+        const totalPages = Math.ceil(
+            filteredEntries.length / pageSize
+        );
+
+        if (currentPage < totalPages) {
+            currentPage++;
+            renderStudents();
+        }
+    });
+
+    renderStudents();
+
+});
+</script>
+{% endif %}
+
+{% endblock %}

@@ -1,0 +1,1271 @@
+
+{% extends "accounts/base.html" %}
+{% load custom_filters %}
+
+{% block content %}
+
+<style>
+    .transcript-page {
+        min-height: calc(100vh - 60px);
+        background: #f8fafc;
+        padding: 25px 15px 45px;
+    }
+
+    .transcript-wrapper {
+        max-width: 1250px;
+        margin: 0 auto;
+    }
+
+    .transcript-header {
+        background: white;
+        border: 1px solid #e2e8f0;
+        border-radius: 20px;
+        padding: 25px;
+        margin-bottom: 22px;
+        box-shadow: 0 5px 20px rgba(15, 23, 42, .04);
+    }
+
+    .header-top {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 18px;
+    }
+
+    .student-profile {
+        display: flex;
+        align-items: center;
+        gap: 15px;
+    }
+
+    .student-icon {
+        width: 58px;
+        height: 58px;
+        flex-shrink: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: 17px;
+        background: linear-gradient(135deg, #2563eb, #4f46e5);
+        color: white;
+    }
+
+    .student-icon svg {
+        width: 30px;
+        height: 30px;
+    }
+
+    .student-profile h1 {
+        font-size: 23px;
+        font-weight: 900;
+        color: #0f172a;
+        margin: 0 0 5px;
+    }
+
+    .student-profile p {
+        font-size: 13px;
+        color: #64748b;
+        margin: 2px 0;
+    }
+
+    .transcript-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 7px 11px;
+        margin-top: 7px;
+        background: #eff6ff;
+        color: #1d4ed8;
+        border-radius: 30px;
+        font-size: 11px;
+        font-weight: 800;
+    }
+
+    .pdf-button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        min-height: 45px;
+        padding: 0 17px;
+        border-radius: 11px;
+        background: linear-gradient(135deg, #2563eb, #4f46e5);
+        color: white;
+        font-size: 13px;
+        font-weight: 800;
+        text-decoration: none;
+        box-shadow: 0 5px 13px rgba(37, 99, 235, .18);
+        transition: .2s;
+    }
+
+    .pdf-button:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 8px 17px rgba(37, 99, 235, .25);
+    }
+
+    .pdf-button svg {
+        width: 18px;
+        height: 18px;
+    }
+
+    .transcript-title {
+        margin-top: 22px;
+        padding-top: 17px;
+        border-top: 1px solid #e2e8f0;
+    }
+
+    .transcript-title h2 {
+        font-size: 17px;
+        font-weight: 800;
+        color: #1e293b;
+        margin: 0 0 5px;
+    }
+
+    .transcript-title p {
+        font-size: 13px;
+        color: #64748b;
+        margin: 0;
+    }
+
+    .search-panel {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 15px;
+        flex-wrap: wrap;
+        background: white;
+        border: 1px solid #e2e8f0;
+        border-radius: 15px;
+        padding: 17px;
+        margin-bottom: 20px;
+        box-shadow: 0 3px 12px rgba(15, 23, 42, .03);
+    }
+
+    .search-info h3 {
+        color: #1e293b;
+        font-size: 15px;
+        font-weight: 800;
+        margin: 0 0 4px;
+    }
+
+    .search-info p {
+        color: #64748b;
+        font-size: 12px;
+        margin: 0;
+    }
+
+    .search-box {
+        position: relative;
+        width: 100%;
+        max-width: 390px;
+    }
+
+    .search-box svg {
+        position: absolute;
+        left: 13px;
+        top: 50%;
+        transform: translateY(-50%);
+        width: 18px;
+        height: 18px;
+        color: #94a3b8;
+        pointer-events: none;
+    }
+
+    .search-box input {
+        width: 100%;
+        min-height: 46px;
+        padding: 0 14px 0 42px;
+        border: 1px solid #dbe2ea;
+        border-radius: 11px;
+        background: #f8fafc;
+        color: #1e293b;
+        font-size: 14px;
+        outline: none;
+        transition: .2s;
+    }
+
+    .search-box input:focus {
+        border-color: #3b82f6;
+        background: white;
+        box-shadow: 0 0 0 3px rgba(59, 130, 246, .12);
+    }
+
+    .session-report {
+        background: white;
+        border: 1px solid #e2e8f0;
+        border-radius: 18px;
+        padding: 20px;
+        margin-bottom: 22px;
+        box-shadow: 0 5px 20px rgba(15, 23, 42, .04);
+        overflow: hidden;
+    }
+
+    .session-heading {
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        gap: 9px;
+        padding-bottom: 15px;
+        margin-bottom: 17px;
+        border-bottom: 1px solid #e2e8f0;
+        text-align: center;
+    }
+
+    .session-heading svg {
+        width: 21px;
+        height: 21px;
+        color: #2563eb;
+        flex-shrink: 0;
+    }
+
+    .session-heading h3 {
+        font-size: 19px;
+        font-weight: 900;
+        color: #1e293b;
+        margin: 0;
+    }
+
+    .student-information {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+        margin-bottom: 20px;
+    }
+
+    .information-card {
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        border-radius: 11px;
+        padding: 13px;
+        min-width: 0;
+    }
+
+    .information-card p {
+        color: #475569;
+        font-size: 12px;
+        margin: 5px 0;
+        overflow-wrap: anywhere;
+    }
+
+    .information-card strong {
+        color: #1e293b;
+    }
+
+    .performance-heading {
+        text-align: center;
+        padding: 12px;
+        margin-bottom: 12px;
+        border-radius: 10px;
+        background: #eff6ff;
+        border: 1px solid #bfdbfe;
+        color: #1e40af;
+        font-size: 13px;
+        font-weight: 900;
+        letter-spacing: .5px;
+    }
+
+    .transcript-table-wrapper {
+        width: 100%;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        overscroll-behavior-x: contain;
+        border: 1px solid #e2e8f0;
+        border-radius: 10px;
+    }
+
+    .transcript-table {
+        width: 100%;
+        min-width: 650px;
+        border-collapse: separate;
+        border-spacing: 0;
+        text-align: center;
+        font-size: 12px;
+        color: #334155;
+    }
+
+    .transcript-table th,
+    .transcript-table td {
+        border-right: 1px solid #e2e8f0;
+        border-bottom: 1px solid #e2e8f0;
+        padding: 10px 9px;
+        white-space: nowrap;
+    }
+
+    .transcript-table thead th {
+        background: #eff6ff;
+        color: #1e3a8a;
+        font-weight: 800;
+    }
+
+    .transcript-table thead tr:nth-child(2) th {
+        background: #f8fafc;
+        color: #475569;
+    }
+
+    .transcript-table tbody tr:nth-child(even) {
+        background: #f8fafc;
+    }
+
+    .transcript-table tbody td:first-child {
+        text-align: left;
+        font-weight: 700;
+        color: #1e293b;
+    }
+
+    .transcript-table tbody tr:last-child {
+        background: #e2e8f0;
+        font-weight: 800;
+    }
+
+    .transcript-table tbody tr:last-child td {
+        color: #1e293b;
+    }
+
+    .transcript-table tr:last-child td {
+        border-bottom: none;
+    }
+
+    .transcript-table th:last-child,
+    .transcript-table td:last-child {
+        border-right: none;
+    }
+
+    .summary-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 12px;
+        margin-top: 18px;
+    }
+
+    .summary-card {
+        padding: 16px;
+        border-radius: 13px;
+        border: 1px solid #e2e8f0;
+    }
+
+    .summary-card.blue {
+        background: #eff6ff;
+        border-color: #bfdbfe;
+    }
+
+    .summary-card.green {
+        background: #f0fdf4;
+        border-color: #bbf7d0;
+    }
+
+    .summary-card.purple {
+        background: #faf5ff;
+        border-color: #e9d5ff;
+    }
+
+    .summary-card p {
+        color: #64748b;
+        font-size: 12px;
+        margin: 0 0 6px;
+    }
+
+    .summary-card strong {
+        color: #1e293b;
+        font-size: 22px;
+        font-weight: 900;
+    }
+
+    .subject-highlights {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+        margin-top: 17px;
+    }
+
+    .highlight-card {
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        border-radius: 11px;
+        padding: 13px;
+        font-size: 12px;
+        color: #475569;
+        overflow-wrap: anywhere;
+    }
+
+    .highlight-card strong {
+        color: #1e293b;
+    }
+
+    .comments-card {
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        border-radius: 12px;
+        padding: 15px;
+        margin-top: 17px;
+        font-size: 13px;
+        color: #475569;
+        line-height: 1.7;
+        overflow-wrap: anywhere;
+    }
+
+    .comments-card p {
+        margin: 0;
+    }
+
+    .comments-card p + p {
+        margin-top: 10px;
+    }
+
+    .comments-card strong {
+        color: #1e293b;
+    }
+
+    .pagination-area {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+        flex-wrap: wrap;
+        background: white;
+        border: 1px solid #e2e8f0;
+        border-radius: 14px;
+        padding: 15px;
+        margin-top: 20px;
+    }
+
+    .pagination-info {
+        color: #64748b;
+        font-size: 12px;
+    }
+
+    .pagination-controls {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 6px;
+    }
+
+    .page-button {
+        min-width: 36px;
+        min-height: 36px;
+        padding: 0 10px;
+        border: 1px solid #e2e8f0;
+        border-radius: 9px;
+        background: white;
+        color: #475569;
+        font-size: 12px;
+        font-weight: 700;
+        cursor: pointer;
+    }
+
+    .page-button:hover:not(:disabled) {
+        background: #eff6ff;
+        border-color: #93c5fd;
+        color: #1d4ed8;
+    }
+
+    .page-button.active {
+        background: #2563eb;
+        border-color: #2563eb;
+        color: white;
+    }
+
+    .page-button:disabled {
+        opacity: .4;
+        cursor: not-allowed;
+    }
+
+    .no-search-results,
+    .empty-transcript {
+        background: white;
+        border: 1px solid #e2e8f0;
+        border-radius: 16px;
+        padding: 35px 18px;
+        text-align: center;
+        color: #64748b;
+    }
+
+    .empty-icon {
+        width: 55px;
+        height: 55px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        margin: 0 auto 12px;
+        background: #eff6ff;
+        border-radius: 16px;
+        color: #2563eb;
+    }
+
+    .empty-icon svg {
+        width: 27px;
+        height: 27px;
+    }
+
+    .no-search-results h3,
+    .empty-transcript h3 {
+        font-size: 16px;
+        font-weight: 800;
+        color: #334155;
+        margin: 0 0 7px;
+    }
+
+    .no-search-results p,
+    .empty-transcript p {
+        font-size: 13px;
+        margin: 0;
+    }
+
+    .transcript-footer {
+        text-align: center;
+        color: #94a3b8;
+        font-size: 11px;
+        padding-top: 20px;
+    }
+
+    @media (max-width: 640px) {
+        .transcript-page {
+            padding: 14px 10px 30px;
+        }
+
+        .transcript-header {
+            padding: 18px 14px;
+            border-radius: 15px;
+        }
+
+        .header-top {
+            align-items: flex-start;
+        }
+
+        .student-profile {
+            gap: 11px;
+        }
+
+        .student-icon {
+            width: 49px;
+            height: 49px;
+            border-radius: 14px;
+        }
+
+        .student-profile h1 {
+            font-size: 18px;
+        }
+
+        .pdf-button {
+            width: 100%;
+            min-height: 46px;
+        }
+
+        .transcript-title {
+            margin-top: 17px;
+        }
+
+        .search-panel {
+            padding: 14px;
+        }
+
+        .search-box {
+            max-width: none;
+        }
+
+        .session-report {
+            padding: 14px 11px;
+            border-radius: 14px;
+        }
+
+        .session-heading h3 {
+            font-size: 16px;
+        }
+
+        .student-information {
+            grid-template-columns: 1fr;
+        }
+
+        .summary-grid {
+            grid-template-columns: 1fr;
+        }
+
+        .summary-card {
+            padding: 13px;
+        }
+
+        .summary-card strong {
+            font-size: 20px;
+        }
+
+        .subject-highlights {
+            grid-template-columns: 1fr;
+        }
+
+        .pagination-area {
+            justify-content: center;
+            padding: 13px 9px;
+        }
+
+        .pagination-info {
+            width: 100%;
+            text-align: center;
+        }
+
+        .pagination-controls {
+            justify-content: center;
+        }
+    }
+
+    @media print {
+        @page {
+            size: landscape;
+            margin: 8mm;
+        }
+
+        html,
+        body {
+            background: white !important;
+            margin: 0 !important;
+            padding: 0 !important;
+        }
+
+        .transcript-page {
+            background: white !important;
+            padding: 0 !important;
+            min-height: 0 !important;
+        }
+
+        .transcript-wrapper {
+            max-width: none !important;
+        }
+
+        .no-print,
+        .search-panel,
+        .pagination-area,
+        .pdf-button {
+            display: none !important;
+        }
+
+        .transcript-header,
+        .session-report {
+            box-shadow: none !important;
+            break-inside: avoid;
+        }
+
+        .session-report {
+            display: block !important;
+            border: 1px solid #999 !important;
+            margin-bottom: 12px !important;
+        }
+
+        .transcript-table-wrapper {
+            overflow: visible !important;
+        }
+
+        .transcript-table {
+            min-width: 0 !important;
+            width: 100% !important;
+            font-size: 8px !important;
+        }
+
+        .transcript-table th,
+        .transcript-table td {
+            padding: 4px !important;
+            white-space: normal !important;
+        }
+
+        .summary-grid {
+            grid-template-columns: repeat(3, 1fr) !important;
+        }
+
+        .subject-highlights {
+            grid-template-columns: repeat(2, 1fr) !important;
+        }
+    }
+</style>
+
+<div class="transcript-page">
+    <div class="transcript-wrapper">
+
+        <!-- STUDENT HEADER -->
+        <div class="transcript-header">
+
+            <div class="header-top">
+
+                <div class="student-profile">
+
+                    <div class="student-icon">
+                        <svg xmlns="http://www.w3.org/2000/svg"
+                             fill="none" viewBox="0 0 24 24"
+                             stroke="currentColor" stroke-width="1.8">
+                            <path stroke-linecap="round"
+                                  stroke-linejoin="round"
+                                  d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM4 21a8 8 0 0116 0"/>
+                        </svg>
+                    </div>
+
+                    <div>
+                        <h1>Academic Transcript</h1>
+
+                        <p>
+                            {{ student.user.get_full_name|default:student.user.username }}
+                        </p>
+
+                        <p>
+                            Admission No: {{ student.admission_no }}
+                        </p>
+
+                        <span class="transcript-badge">
+                            <svg xmlns="http://www.w3.org/2000/svg"
+                                 fill="none" viewBox="0 0 24 24"
+                                 stroke="currentColor" stroke-width="2"
+                                 style="width:14px;height:14px">
+                                <path stroke-linecap="round"
+                                      stroke-linejoin="round"
+                                      d="M9 12l2 2 4-4m5.6-4.6A9 9 0 1112 3"/>
+                            </svg>
+                            Student Academic Record
+                        </span>
+                    </div>
+
+                </div>
+
+                <a href="{% url 'results:student_transcript_pdf' student.id %}"
+                   target="_blank"
+                   class="pdf-button no-print">
+
+                    <svg xmlns="http://www.w3.org/2000/svg"
+                         fill="none" viewBox="0 0 24 24"
+                         stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round"
+                              stroke-linejoin="round"
+                              d="M12 3v12m0 0l-4-4m4 4l4-4M4 17v3h16v-3"/>
+                    </svg>
+
+                    Print / Download PDF
+                </a>
+
+            </div>
+
+            <div class="transcript-title">
+                <h2>Academic History</h2>
+                <p>
+                    View the student's cumulative academic performance
+                    across recorded sessions.
+                </p>
+            </div>
+
+        </div>
+
+        {% if session_results %}
+
+            <!-- SEARCH -->
+            <div class="search-panel no-print">
+
+                <div class="search-info">
+                    <h3>Academic Sessions</h3>
+                    <p>
+                        {{ total_sessions }} recorded academic session{{ total_sessions|pluralize }}
+                    </p>
+                </div>
+
+                <div class="search-box">
+                    <svg xmlns="http://www.w3.org/2000/svg"
+                         fill="none" viewBox="0 0 24 24"
+                         stroke="currentColor" stroke-width="2">
+                        <circle cx="11" cy="11" r="7"/>
+                        <path stroke-linecap="round" d="M20 20l-4-4"/>
+                    </svg>
+
+                    <input
+                        type="search"
+                        id="transcriptSearch"
+                        placeholder="Search academic session or class..."
+                        autocomplete="off"
+                        aria-label="Search academic sessions"
+                    >
+                </div>
+
+            </div>
+
+            <!-- SESSION REPORTS -->
+            <div id="sessionReports">
+
+                {% for report in session_results %}
+
+                    {% with result=report.result %}
+
+                    <div class="session-report"
+                         data-session="{{ report.session|escape }}"
+                         data-class="{{ result.exam_class.name|default:'Not available'|escape }}">
+
+                        <!-- SESSION HEADING -->
+                        <div class="session-heading">
+
+                            <svg xmlns="http://www.w3.org/2000/svg"
+                                 fill="none" viewBox="0 0 24 24"
+                                 stroke="currentColor" stroke-width="1.8">
+                                <path stroke-linecap="round"
+                                      stroke-linejoin="round"
+                                      d="M8 2v4m8-4v4M3 10h18M5 4h14a2 2 0 012 2v14H3V6a2 2 0 012-2z"/>
+                            </svg>
+
+                            <h3>Academic Session: {{ report.session }}</h3>
+
+                        </div>
+
+                        <!-- STUDENT INFORMATION -->
+                        <div class="student-information">
+
+                            <div class="information-card">
+                                <p>
+                                    <strong>Student:</strong>
+                                    {{ student.user.get_full_name|default:student.user.username }}
+                                </p>
+
+                                <p>
+                                    <strong>Admission No:</strong>
+                                    {{ student.admission_no }}
+                                </p>
+
+                                <p>
+                                    <strong>Class:</strong>
+                                    {{ result.exam_class.name|default:"Not available" }}
+                                </p>
+                            </div>
+
+                            <div class="information-card">
+                                <p>
+                                    <strong>Academic Session:</strong>
+                                    {{ report.session }}
+                                </p>
+
+                                <p>
+                                    <strong>Class Size:</strong>
+                                    {{ result.class_size|default:"-" }}
+                                </p>
+                            </div>
+
+                        </div>
+
+                        <!-- CUMULATIVE PERFORMANCE -->
+                        <div class="performance-heading">
+                            CUMULATIVE ACADEMIC PERFORMANCE
+                        </div>
+
+                        <div class="transcript-table-wrapper">
+
+                            <table class="transcript-table">
+
+                                <thead>
+                                    <tr class="bg-gray-200">
+
+                                        <th rowspan="2" class="text-left">
+                                            Subject
+                                        </th>
+
+                                        {% for term in result.terms %}
+                                            <th colspan="{% if result.show_ca %}4{% else %}3{% endif %}">
+                                                {{ term }} Term
+                                            </th>
+                                        {% endfor %}
+
+                                        <th rowspan="2">Average</th>
+                                        <th rowspan="2">Grade</th>
+
+                                        {% if result.show_teacher_on_result %}
+                                            <th rowspan="2">Teacher</th>
+                                        {% endif %}
+
+                                    </tr>
+
+                                    <tr>
+                                        {% for term in result.terms %}
+
+                                            {% if result.show_ca %}
+                                                <th>CA</th>
+                                            {% endif %}
+
+                                            <th>Exam</th>
+                                            <th>Total</th>
+                                            <th>Grade</th>
+
+                                        {% endfor %}
+                                    </tr>
+                                </thead>
+
+                                <tbody>
+
+                                    {% for subject, data in result.subjects.items %}
+
+                                        <tr>
+
+                                            <td>
+                                                {{ subject }}
+                                            </td>
+
+                                            {% for term in result.terms %}
+
+                                                {% with tdata=data|get_item:term %}
+
+                                                    {% if result.show_ca %}
+                                                        <td>
+                                                            {{ tdata.ca|default:"0" }}
+                                                        </td>
+                                                    {% endif %}
+
+                                                    <td>
+                                                        {{ tdata.exam|default:"0" }}
+                                                    </td>
+
+                                                    <td class="font-semibold">
+                                                        {{ tdata.total|default:"0" }}
+                                                    </td>
+
+                                                    <td>
+                                                        {{ tdata.grade|default:"-" }}
+                                                    </td>
+
+                                                {% endwith %}
+
+                                            {% endfor %}
+
+                                            <td class="font-semibold">
+                                                {{ data.Average|floatformat:2 }}
+                                            </td>
+
+                                            <td class="font-semibold">
+                                                {{ data.AverageGrade }}
+                                            </td>
+
+                                            {% if result.show_teacher_on_result %}
+                                                <td>
+                                                    {% with tdata=data|get_item:result.terms.0 %}
+                                                        {{ tdata.teacher|default:"-" }}
+                                                    {% endwith %}
+                                                </td>
+                                            {% endif %}
+
+                                        </tr>
+
+                                    {% empty %}
+
+                                        <tr>
+                                            <td colspan="20" class="text-center py-5">
+                                                No subject results available for this session.
+                                            </td>
+                                        </tr>
+
+                                    {% endfor %}
+
+                                    <!-- SUMMARY -->
+                                    <tr>
+
+                                        <td class="text-left font-bold">
+                                            Summary
+                                        </td>
+
+                                        {% for term in result.terms %}
+                                            <td colspan="{% if result.show_ca %}4{% else %}3{% endif %}">
+                                            </td>
+                                        {% endfor %}
+
+                                        <td>
+                                            {{ result.avg_total|floatformat:2 }}
+                                        </td>
+
+                                        <td>
+                                            {{ result.overall_avg_grade }}
+                                        </td>
+
+                                        {% if result.show_teacher_on_result %}
+                                            <td></td>
+                                        {% endif %}
+
+                                    </tr>
+
+                                </tbody>
+
+                            </table>
+
+                        </div>
+
+                        <!-- SESSION SUMMARY -->
+                        <div class="summary-grid">
+
+                            <div class="summary-card blue">
+                                <p>Overall Average</p>
+                                <strong>
+                                    {{ result.avg_total|floatformat:2 }}
+                                </strong>
+                            </div>
+
+                            <div class="summary-card green">
+                                <p>Overall Grade</p>
+                                <strong>
+                                    {{ result.overall_avg_grade|default:"-" }}
+                                </strong>
+                            </div>
+
+                            <div class="summary-card purple">
+                                <p>Overall Total</p>
+                                <strong>
+                                    {{ result.overall_total|default:"-" }}
+                                </strong>
+                            </div>
+
+                        </div>
+
+                        <!-- BEST AND WEAKEST SUBJECT -->
+                        <div class="subject-highlights">
+
+                            <div class="highlight-card">
+                                <strong>Best Subject:</strong>
+                                {{ result.best_subject|default:"-" }}
+                            </div>
+
+                            <div class="highlight-card">
+                                <strong>Weakest Subject:</strong>
+                                {{ result.weak_subject|default:"-" }}
+                            </div>
+
+                        </div>
+
+                        <!-- COMMENTS -->
+                        <div class="comments-card">
+
+                            <p>
+                                <strong>Principal's Comment:</strong>
+                                {{ result.principal_comment|default:"-" }}
+                            </p>
+
+                            <p>
+                                <strong>Teacher's Comment:</strong>
+                                {{ result.teacher_comment|default:"-" }}
+                            </p>
+
+                        </div>
+
+                    </div>
+
+                    {% endwith %}
+
+                {% endfor %}
+
+            </div>
+
+            <!-- NO SEARCH RESULTS -->
+            <div id="noSearchResults" class="no-search-results" hidden>
+                <div class="empty-icon">
+                    <svg xmlns="http://www.w3.org/2000/svg"
+                         fill="none" viewBox="0 0 24 24"
+                         stroke="currentColor" stroke-width="2">
+                        <circle cx="11" cy="11" r="7"/>
+                        <path stroke-linecap="round" d="M20 20l-4-4"/>
+                    </svg>
+                </div>
+
+                <h3>No Matching Session Found</h3>
+                <p>Try searching with another academic session or class name.</p>
+            </div>
+
+            <!-- PAGINATION -->
+            <div class="pagination-area no-print" id="paginationArea">
+
+                <div class="pagination-info" id="paginationInfo">
+                    Showing academic sessions
+                </div>
+
+                <div class="pagination-controls" id="paginationControls">
+
+                    <button type="button"
+                            class="page-button"
+                            id="previousPage">
+                        Previous
+                    </button>
+
+                    <div id="pageNumbers"
+                         class="flex items-center gap-1">
+                    </div>
+
+                    <button type="button"
+                            class="page-button"
+                            id="nextPage">
+                        Next
+                    </button>
+
+                </div>
+
+            </div>
+
+        {% else %}
+
+            <div class="empty-transcript">
+                <div class="empty-icon">
+                    <svg xmlns="http://www.w3.org/2000/svg"
+                         fill="none" viewBox="0 0 24 24"
+                         stroke="currentColor" stroke-width="1.8">
+                        <path stroke-linecap="round"
+                              stroke-linejoin="round"
+                              d="M9 17v-2m3 2v-4m3 4V9m-9 12h12a2 2 0 002-2V5a2 2 0 00-2-2H6a2 2 0 00-2 2v14a2 2 0 002 2z"/>
+                    </svg>
+                </div>
+
+                <h3>No Academic Records Found</h3>
+
+                <p>
+                    No recorded academic results were found for this student.
+                </p>
+            </div>
+
+        {% endif %}
+
+        <div class="transcript-footer">
+            TECHCENTER School Portal · Academic Transcript
+        </div>
+
+    </div>
+</div>
+
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+
+    const searchInput = document.getElementById("transcriptSearch");
+    const reportsContainer = document.getElementById("sessionReports");
+    const paginationArea = document.getElementById("paginationArea");
+    const paginationInfo = document.getElementById("paginationInfo");
+    const paginationControls = document.getElementById("paginationControls");
+    const pageNumbers = document.getElementById("pageNumbers");
+    const previousButton = document.getElementById("previousPage");
+    const nextButton = document.getElementById("nextPage");
+    const noResults = document.getElementById("noSearchResults");
+
+    if (!reportsContainer || !paginationArea) return;
+
+    const reports = Array.from(
+        reportsContainer.querySelectorAll(".session-report")
+    );
+
+    const pageSize = 3;
+    let currentPage = 1;
+    let filteredReports = [...reports];
+
+    function getFilteredReports() {
+        const query = searchInput.value.trim().toLowerCase();
+
+        return reports.filter(function (report) {
+            const session = (report.dataset.session || "").toLowerCase();
+            const schoolClass = (report.dataset.class || "").toLowerCase();
+
+            return session.includes(query) || schoolClass.includes(query);
+        });
+    }
+
+    function renderPagination() {
+
+        const totalPages = Math.ceil(filteredReports.length / pageSize);
+
+        if (totalPages > 0 && currentPage > totalPages) {
+            currentPage = totalPages;
+        }
+
+        if (currentPage < 1) {
+            currentPage = 1;
+        }
+
+        const startIndex = (currentPage - 1) * pageSize;
+        const endIndex = startIndex + pageSize;
+
+        const visibleReports = filteredReports.slice(startIndex, endIndex);
+
+        reports.forEach(function (report) {
+            report.style.display = "none";
+        });
+
+        visibleReports.forEach(function (report) {
+            report.style.display = "block";
+        });
+
+        noResults.hidden = filteredReports.length !== 0;
+
+        paginationArea.style.display =
+            filteredReports.length > pageSize ? "flex" : "none";
+
+        if (filteredReports.length === 0) {
+            paginationInfo.textContent = "No matching academic sessions";
+        } else {
+            paginationInfo.textContent =
+                "Showing " + (startIndex + 1) + "–" +
+                Math.min(endIndex, filteredReports.length) +
+                " of " + filteredReports.length + " sessions";
+        }
+
+        previousButton.disabled = currentPage <= 1;
+        nextButton.disabled = currentPage >= totalPages;
+
+        pageNumbers.innerHTML = "";
+
+        if (totalPages <= 1) return;
+
+        let pages = [];
+
+        if (totalPages <= 5) {
+            pages = Array.from(
+                {length: totalPages},
+                (_, index) => index + 1
+            );
+        } else {
+            let first = Math.max(1, currentPage - 2);
+            let last = Math.min(totalPages, first + 4);
+
+            if (last - first < 4) {
+                first = Math.max(1, last - 4);
+            }
+
+            pages = Array.from(
+                {length: last - first + 1},
+                (_, index) => first + index
+            );
+        }
+
+        pages.forEach(function (page) {
+
+            const button = document.createElement("button");
+
+            button.type = "button";
+            button.className =
+                "page-button" + (page === currentPage ? " active" : "");
+            button.textContent = page;
+            button.setAttribute("aria-label", "Page " + page);
+
+            button.addEventListener("click", function () {
+                currentPage = page;
+                renderPagination();
+            });
+
+            pageNumbers.appendChild(button);
+        });
+    }
+
+    if (searchInput) {
+        searchInput.addEventListener("input", function () {
+            currentPage = 1;
+            filteredReports = getFilteredReports();
+            renderPagination();
+        });
+    }
+
+    previousButton.addEventListener("click", function () {
+        if (currentPage > 1) {
+            currentPage--;
+            renderPagination();
+        }
+    });
+
+    nextButton.addEventListener("click", function () {
+        const totalPages = Math.ceil(filteredReports.length / pageSize);
+
+        if (currentPage < totalPages) {
+            currentPage++;
+            renderPagination();
+        }
+    });
+
+    renderPagination();
+
+});
+</script>
+
+{% endblock %}

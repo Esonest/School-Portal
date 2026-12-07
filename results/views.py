@@ -7,6 +7,17 @@ from .utils import portal_required, save_qr_to_student, generate_verification_qr
 from django.templatetags.static import static
 from finance.models import SchoolTermSetting
 from finance.utils import get_next_term_begins
+from urllib.parse import urlencode
+
+from django.contrib.auth.decorators import login_required
+from django.http import Http404, HttpResponse
+from django.shortcuts import get_object_or_404, render
+from django.template.loader import get_template
+from xhtml2pdf import pisa
+
+from students.models import Student
+from results.models import Score
+
 
 
 
@@ -5198,3 +5209,546 @@ def bulk_individual_result_view(request, school_id, class_id, student_id):
         }
     )
 
+
+
+def _require_transcript_admin(request):
+    """
+    Transcripts are restricted to school admins and superadmins.
+    """
+    user = request.user
+
+    if not (user.is_schooladmin or user.is_superadmin):
+        raise Http404("Transcript not found.")
+
+
+def _build_student_transcript_context(student):
+    """
+    Builds a student's complete transcript from all available
+    academic sessions.
+
+    No new report records are stored.
+    """
+
+    available_sessions = set(
+        Score.objects.filter(student=student)
+        .values_list("session", flat=True)
+        .distinct()
+    )
+
+    # Preserve the ordering defined in SESSION_LIST.
+    sessions = [
+        str(session)
+        for session in SESSION_LIST
+        if str(session) in available_sessions
+    ]
+
+    shared_cache = {}
+    session_results = []
+
+    for session in sessions:
+        result_context = build_cumulative_result_context(
+            student,
+            session=session,
+            shared_cache=shared_cache,
+        )
+
+        session_results.append({
+            "session": session,
+            "result": result_context,
+        })
+
+    return {
+        "student": student,
+        "school": student.school,
+        "session_results": session_results,
+        "total_sessions": len(session_results),
+    }
+
+
+@login_required
+def transcript_student_list(request):
+    _require_transcript_admin(request)
+
+    students = Student.objects.select_related(
+        "user",
+        "school",
+        "school_class",
+    )
+
+    if not request.user.is_superadmin:
+        students = students.filter(
+            school_id=request.user.school_id
+        )
+
+    students = students.order_by(
+        "user__first_name",
+        "user__last_name",
+    )
+
+    return render(
+        request,
+        "results/transcript_student_list.html",
+        {
+            "students": students,
+        },
+    )
+
+
+@login_required
+def student_transcript_view(request, student_id):
+    _require_transcript_admin(request)
+
+    student = get_object_or_404(
+        Student.objects.select_related(
+            "user",
+            "school",
+            "school_class",
+        ),
+        pk=student_id,
+    )
+
+    # A school admin must not access another school's student.
+    if not request.user.is_superadmin:
+        if student.school_id != request.user.school_id:
+            raise Http404("Transcript not found.")
+
+    context = _build_student_transcript_context(student)
+
+    return render(
+        request,
+        "results/student_transcript.html",
+        context,
+    )
+
+
+@login_required
+def student_transcript_pdf(request, student_id):
+    _require_transcript_admin(request)
+
+    student = get_object_or_404(
+        Student.objects.select_related(
+            "user",
+            "school",
+            "school_class",
+        ),
+        pk=student_id,
+    )
+
+    if not request.user.is_superadmin:
+        if student.school_id != request.user.school_id:
+            raise Http404("Transcript not found.")
+
+    context = _build_student_transcript_context(student)
+
+    template = get_template(
+        "results/student_transcript_pdf.html"
+    )
+
+    html = template.render(context)
+
+    response = HttpResponse(
+        content_type="application/pdf"
+    )
+
+    response["Content-Disposition"] = (
+        f'inline; filename="transcript_{student.pk}.pdf"'
+    )
+
+    pdf_status = pisa.CreatePDF(
+        html,
+        dest=response,
+    )
+
+    if pdf_status.err:
+        return HttpResponse(
+            "An error occurred while generating the transcript PDF.",
+            status=500,
+        )
+
+    return response    
+
+
+
+from collections import defaultdict
+from django.db.models import Q
+from django.http import Http404
+from django.shortcuts import get_object_or_404, render
+from django.contrib.auth.decorators import login_required
+
+
+
+@login_required
+def class_broadsheet_view(request, school_id, class_id):
+
+    user = request.user
+
+    # -----------------------------------------
+    # SCHOOL ACCESS
+    # -----------------------------------------
+    if not (
+        user.is_superadmin
+        or (
+            user.is_schooladmin
+            and user.school_id == school_id
+        )
+        or (
+            user.is_teacher
+            and user.school_id == school_id
+        )
+    ):
+        raise Http404("Not allowed")
+
+    school = get_object_or_404(School, id=school_id)
+
+    selected_class = get_object_or_404(
+        SchoolClass,
+        id=class_id,
+        school=school
+    )
+
+    # -----------------------------------------
+    # TEACHER CLASS ASSIGNMENT
+    # -----------------------------------------
+    if user.is_teacher:
+        assigned = ClassSubjectTeacher.objects.filter(
+            school_class=selected_class,
+            teacher__user=user
+        ).exists()
+
+        if not assigned:
+            raise Http404("Not allowed")
+
+    # -----------------------------------------
+    # SESSION AND TERM
+    # -----------------------------------------
+    session = request.GET.get("session")
+    term = request.GET.get("term")
+
+    if not session or session not in SESSION_LIST:
+        raise Http404("Invalid session")
+
+    if term not in ("1", "2", "3"):
+        raise Http404("Invalid term")
+
+    # -----------------------------------------
+    # GET SUBJECTS FOR THIS CLASS
+    # Include assigned subjects and subjects
+    # already having score records.
+    # -----------------------------------------
+    subjects_map = {}
+
+    class_subjects = ClassSubjectTeacher.objects.filter(
+        school_class=selected_class
+    ).select_related("subject")
+
+    for assignment in class_subjects:
+        subjects_map[assignment.subject_id] = assignment.subject.name
+
+    score_qs = Score.objects.filter(
+        school=school,
+        school_class=selected_class,
+        session=session,
+        term=term
+    ).select_related(
+        "student",
+        "student__user",
+        "subject"
+    )
+
+    score_student_ids = list(
+        score_qs.values_list(
+            "student_id",
+            flat=True
+        ).distinct()
+    )
+
+    for subject_id, subject_name in score_qs.values_list(
+        "subject_id",
+        "subject__name"
+    ).distinct():
+        subjects_map[subject_id] = subject_name
+
+    subjects = [
+        {
+            "id": subject_id,
+            "name": subject_name
+        }
+        for subject_id, subject_name in sorted(
+            subjects_map.items(),
+            key=lambda item: item[1].lower()
+        )
+    ]
+
+    # -----------------------------------------
+    # STUDENTS
+    # Include current class students and students
+    # with historical scores in this class.
+    # -----------------------------------------
+    students = Student.objects.filter(
+        school=school
+    ).filter(
+        Q(school_class=selected_class)
+        | Q(id__in=score_student_ids)
+    ).select_related(
+        "user",
+        "school_class"
+    ).distinct().order_by(
+        "user__first_name",
+        "user__last_name"
+    )
+
+    # -----------------------------------------
+    # LOAD ALL SCORES
+    # -----------------------------------------
+    score_map = defaultdict(dict)
+
+    for score in score_qs:
+        score_map[score.student_id][score.subject_id] = {
+            "ca": score.ca or 0,
+            "exam": score.exam or 0,
+            "total": (score.ca or 0) + (score.exam or 0),
+        }
+
+    # -----------------------------------------
+    # GRADE SETTINGS
+    # -----------------------------------------
+    grade_settings = list(
+        GradeSetting.objects.filter(
+            school=school,
+            SchoolClass=selected_class
+        ).order_by("-min_score")
+    )
+
+    def get_broadsheet_grade(score):
+        for setting in grade_settings:
+            if (
+                setting.min_score is not None
+                and setting.min_score <= score
+            ):
+                return setting.grade
+
+        return "F"
+
+    # -----------------------------------------
+    # ACCUMULATE SUBJECT TOTALS
+    # FOR CLASS AVERAGES
+    # -----------------------------------------
+    subject_totals = defaultdict(lambda: {
+        "ca": 0,
+        "exam": 0,
+        "total": 0,
+        "count": 0,
+    })
+
+    # -----------------------------------------
+    # BUILD STUDENT ROWS
+    # -----------------------------------------
+    results = []
+
+    for student in students:
+
+        student_scores = score_map.get(student.id, {})
+
+        subject_results = {}
+        overall_total = 0
+        subject_count = 0
+
+        for subject in subjects:
+
+            subject_score = student_scores.get(subject["id"])
+
+            if subject_score is None:
+                subject_results[subject["id"]] = {
+                    "ca": None,
+                    "exam": None,
+                    "total": None,
+                    "grade": "-"
+                }
+                continue
+
+            total = subject_score["total"]
+
+            # Accumulate scores for subject class averages.
+            subject_totals[subject["id"]]["ca"] += subject_score["ca"]
+            subject_totals[subject["id"]]["exam"] += subject_score["exam"]
+            subject_totals[subject["id"]]["total"] += total
+            subject_totals[subject["id"]]["count"] += 1
+
+            subject_results[subject["id"]] = {
+                **subject_score,
+                "grade": get_broadsheet_grade(total)
+            }
+
+            overall_total += total
+            subject_count += 1
+
+        average = (
+            overall_total / subject_count
+            if subject_count else 0
+        )
+
+        results.append({
+            "student": student,
+            "subject_results": subject_results,
+            "overall_total": overall_total,
+            "average": round(average, 2),
+            "grade": get_broadsheet_grade(average),
+            "has_scores": bool(subject_count),
+        })
+
+    # -----------------------------------------
+    # RANK STUDENTS
+    # -----------------------------------------
+    results.sort(
+        key=lambda row: row["overall_total"],
+        reverse=True
+    )
+
+    for index, row in enumerate(results, start=1):
+        row["position"] = index
+
+    # -----------------------------------------
+    # CALCULATE SUBJECT CLASS AVERAGES
+    # -----------------------------------------
+    class_averages = {}
+
+    for subject in subjects:
+        subject_id = subject["id"]
+        data = subject_totals[subject_id]
+        count = data["count"]
+
+        class_averages[subject_id] = {
+            "ca": round(data["ca"] / count, 2) if count else None,
+            "exam": round(data["exam"] / count, 2) if count else None,
+            "total": round(data["total"] / count, 2) if count else None,
+        }
+
+    # -----------------------------------------
+    # CALCULATE OVERALL CLASS AVERAGES
+    # Exclude students without recorded scores.
+    # -----------------------------------------
+    students_with_scores = [
+        row for row in results if row["has_scores"]
+    ]
+
+    class_average_total = (
+        round(
+            sum(row["overall_total"] for row in students_with_scores)
+            / len(students_with_scores),
+            2
+        )
+        if students_with_scores else 0
+    )
+
+    class_average_average = (
+        round(
+            sum(row["average"] for row in students_with_scores)
+            / len(students_with_scores),
+            2
+        )
+        if students_with_scores else 0
+    )
+
+    # -----------------------------------------
+    # RENDER BROADSHEET
+    # -----------------------------------------
+    return render(
+        request,
+        "results/class_broadsheet.html",
+        {
+            "school": school,
+            "school_class": selected_class,
+            "subjects": subjects,
+            "results": results,
+            "session": session,
+            "term": term,
+            "class_averages": class_averages,
+            "class_average_total": class_average_total,
+            "class_average_average": class_average_average,
+        }
+    )
+
+
+
+@login_required
+def broadsheet_class_selection_view(request, school_id):
+
+    user = request.user
+
+    # -----------------------------------------
+    # SCHOOL ACCESS
+    # -----------------------------------------
+    if not (
+        user.is_superadmin
+        or (
+            user.is_schooladmin
+            and user.school_id == school_id
+        )
+        or (
+            user.is_teacher
+            and user.school_id == school_id
+        )
+    ):
+        raise Http404("Not allowed")
+
+    school = get_object_or_404(School, id=school_id)
+
+    # -----------------------------------------
+    # GET AVAILABLE CLASSES
+    # -----------------------------------------
+    if user.is_teacher:
+        classes = SchoolClass.objects.filter(
+            school=school,
+            subject_teachers__teacher__user=user
+        ).distinct().order_by("name")
+
+    else:
+        classes = SchoolClass.objects.filter(
+            school=school
+        ).order_by("name")
+
+    # -----------------------------------------
+    # HANDLE CLASS, SESSION AND TERM SELECTION
+    # -----------------------------------------
+    if request.method == "POST":
+
+        class_id = request.POST.get("class_id")
+        session = request.POST.get("session")
+        term = request.POST.get("term")
+
+        if not class_id or not session or not term:
+            messages.error(
+                request,
+                "Please select a class, session and term."
+            )
+        elif session not in SESSION_LIST:
+            messages.error(request, "Invalid academic session.")
+        elif term not in ("1", "2", "3"):
+            messages.error(request, "Invalid term.")
+        else:
+            selected_class = classes.filter(id=class_id).first()
+
+            if not selected_class:
+                raise Http404("Class not found or access denied.")
+
+            url = reverse(
+                "results:class_broadsheet",
+                kwargs={
+                    "school_id": school.id,
+                    "class_id": selected_class.id,
+                }
+            )
+
+            return redirect(
+                f"{url}?{urlencode({'session': session, 'term': term})}"
+            )
+
+    return render(
+        request,
+        "results/broadsheet_class_selection.html",
+        {
+            "school": school,
+            "classes": classes,
+            "sessions": SESSION_LIST,
+        }
+    )    

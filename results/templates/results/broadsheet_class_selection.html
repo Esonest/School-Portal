@@ -1,0 +1,497 @@
+
+{% extends 'accounts/base.html' %}
+{% load static %}
+
+{% block content %}
+
+<style>
+    .broadsheet-page {
+        min-height: calc(100vh - 60px);
+        background: #f8fafc;
+        padding: 35px 16px 50px;
+    }
+
+    .broadsheet-wrapper {
+        max-width: 650px;
+        margin: 0 auto;
+    }
+
+    .broadsheet-heading {
+        text-align: center;
+        margin-bottom: 26px;
+    }
+
+    .broadsheet-icon {
+        width: 66px;
+        height: 66px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        margin: 0 auto 15px;
+        border-radius: 20px;
+        color: white;
+        background: linear-gradient(135deg, #2563eb, #4f46e5);
+        box-shadow: 0 8px 20px rgba(37, 99, 235, .20);
+    }
+
+    .broadsheet-icon svg {
+        width: 32px;
+        height: 32px;
+    }
+
+    .broadsheet-heading h1 {
+        font-size: 27px;
+        font-weight: 800;
+        color: #0f172a;
+        letter-spacing: -.5px;
+        margin: 0 0 7px;
+    }
+
+    .broadsheet-heading p {
+        font-size: 14px;
+        color: #64748b;
+        margin: 0;
+        line-height: 1.6;
+    }
+
+    .school-label {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        margin-top: 12px;
+        padding: 7px 13px;
+        border-radius: 30px;
+        background: #eff6ff;
+        color: #1d4ed8;
+        font-size: 12px;
+        font-weight: 700;
+    }
+
+    .selection-card {
+        background: white;
+        border: 1px solid #e5e7eb;
+        border-radius: 22px;
+        padding: 30px;
+        box-shadow: 0 10px 35px rgba(15, 23, 42, .06);
+    }
+
+    .card-heading {
+        margin-bottom: 25px;
+    }
+
+    .card-heading h2 {
+        font-size: 18px;
+        font-weight: 800;
+        color: #1e293b;
+        margin: 0 0 5px;
+    }
+
+    .card-heading p {
+        font-size: 13px;
+        color: #64748b;
+        margin: 0;
+    }
+
+    .form-group {
+        margin-bottom: 21px;
+    }
+
+    .form-group label {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        color: #334155;
+        font-size: 13px;
+        font-weight: 700;
+        margin-bottom: 9px;
+    }
+
+    .form-group label svg {
+        width: 17px;
+        height: 17px;
+        color: #2563eb;
+    }
+
+    .form-group select {
+        display: block;
+        width: 100%;
+        min-height: 53px;
+        padding: 0 14px;
+        border: 1px solid #dbe2ea;
+        border-radius: 12px;
+        background-color: #f8fafc;
+        color: #1e293b;
+        font-size: 15px;
+        font-weight: 500;
+        outline: none;
+        transition: border-color .2s, box-shadow .2s, background .2s;
+    }
+
+    .form-group select:focus {
+        border-color: #3b82f6;
+        background: white;
+        box-shadow: 0 0 0 3px rgba(59, 130, 246, .12);
+    }
+
+    .selection-button {
+        width: 100%;
+        min-height: 54px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        border: none;
+        border-radius: 13px;
+        background: linear-gradient(135deg, #2563eb, #4f46e5);
+        color: white;
+        font-size: 15px;
+        font-weight: 800;
+        cursor: pointer;
+        box-shadow: 0 7px 17px rgba(37, 99, 235, .20);
+        transition: transform .2s, box-shadow .2s;
+    }
+
+    .selection-button:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 10px 22px rgba(37, 99, 235, .27);
+    }
+
+    .selection-button svg {
+        width: 19px;
+        height: 19px;
+    }
+
+    .form-note {
+        display: flex;
+        align-items: flex-start;
+        gap: 9px;
+        padding: 13px;
+        margin-top: 20px;
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        border-radius: 11px;
+        color: #64748b;
+        font-size: 12px;
+        line-height: 1.6;
+    }
+
+    .form-note svg {
+        width: 17px;
+        height: 17px;
+        flex-shrink: 0;
+        color: #64748b;
+        margin-top: 1px;
+    }
+
+    .message {
+        padding: 12px 14px;
+        margin-bottom: 18px;
+        border-radius: 11px;
+        font-size: 13px;
+        font-weight: 600;
+        background: #fef2f2;
+        color: #b91c1c;
+        border: 1px solid #fecaca;
+    }
+
+    .message.success {
+        background: #f0fdf4;
+        color: #15803d;
+        border-color: #bbf7d0;
+    }
+
+    .empty-state {
+        text-align: center;
+        padding: 28px 15px;
+    }
+
+    .empty-state-icon {
+        width: 58px;
+        height: 58px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        margin: 0 auto 13px;
+        background: #f1f5f9;
+        border-radius: 18px;
+        color: #64748b;
+    }
+
+    .empty-state-icon svg {
+        width: 27px;
+        height: 27px;
+    }
+
+    .empty-state h3 {
+        color: #1e293b;
+        font-size: 16px;
+        font-weight: 800;
+        margin: 0 0 7px;
+    }
+
+    .empty-state p {
+        color: #64748b;
+        font-size: 13px;
+        margin: 0;
+        line-height: 1.6;
+    }
+
+    @media (max-width: 640px) {
+        .broadsheet-page {
+            padding: 23px 13px 35px;
+            min-height: calc(100vh - 50px);
+        }
+
+        .broadsheet-heading {
+            margin-bottom: 21px;
+        }
+
+        .broadsheet-icon {
+            width: 58px;
+            height: 58px;
+            border-radius: 17px;
+            margin-bottom: 12px;
+        }
+
+        .broadsheet-heading h1 {
+            font-size: 23px;
+        }
+
+        .selection-card {
+            padding: 22px 17px;
+            border-radius: 18px;
+        }
+
+        .card-heading {
+            margin-bottom: 22px;
+        }
+
+        .form-group {
+            margin-bottom: 19px;
+        }
+
+        .form-group select {
+            min-height: 55px;
+            font-size: 16px;
+        }
+
+        .selection-button {
+            min-height: 55px;
+            font-size: 15px;
+        }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .selection-button,
+        .form-group select {
+            transition: none;
+        }
+    }
+</style>
+
+<div class="broadsheet-page">
+    <div class="broadsheet-wrapper">
+
+        <!-- Page Heading -->
+        <div class="broadsheet-heading">
+
+            <div class="broadsheet-icon">
+                <svg xmlns="http://www.w3.org/2000/svg"
+                     fill="none" viewBox="0 0 24 24"
+                     stroke="currentColor" stroke-width="1.8">
+                    <path stroke-linecap="round"
+                          stroke-linejoin="round"
+                          d="M4 5h16M4 10h16M4 15h10M4 20h16M18 14l2 2 3-3"/>
+                </svg>
+            </div>
+
+            <h1>Class Broadsheet</h1>
+
+            <p>
+                Access comprehensive class performance and
+                academic results at a glance.
+            </p>
+
+            <div class="school-label">
+                <svg xmlns="http://www.w3.org/2000/svg"
+                     fill="none" viewBox="0 0 24 24"
+                     stroke="currentColor" stroke-width="2"
+                     style="width:15px;height:15px">
+                    <path stroke-linecap="round"
+                          stroke-linejoin="round"
+                          d="M3 21h18M5 21V7l8-4v18M19 21V11l-6-4"/>
+                </svg>
+                {{ school.name }}
+            </div>
+        </div>
+
+        <!-- Selection Card -->
+        <div class="selection-card">
+
+            <div class="card-heading">
+                <h2>Select Report Details</h2>
+                <p>Choose the class, academic session and term.</p>
+            </div>
+
+            <!-- Django Messages -->
+            {% if messages %}
+                {% for message in messages %}
+                    <div class="message {% if message.tags == 'success' %}success{% endif %}">
+                        {{ message }}
+                    </div>
+                {% endfor %}
+            {% endif %}
+
+            {% if classes %}
+
+                <form method="POST">
+                    {% csrf_token %}
+
+                    <!-- Class -->
+                    <div class="form-group">
+                        <label for="class_id">
+                            <svg xmlns="http://www.w3.org/2000/svg"
+                                 fill="none" viewBox="0 0 24 24"
+                                 stroke="currentColor" stroke-width="2">
+                                <path stroke-linecap="round"
+                                      stroke-linejoin="round"
+                                      d="M4 19.5A2.5 2.5 0 016.5 17H20M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z"/>
+                            </svg>
+                            Select Class
+                        </label>
+
+                        <select name="class_id" id="class_id" required>
+                            <option value="">Choose a class</option>
+
+                            {% for class in classes %}
+                                <option value="{{ class.id }}"
+                                    {% if request.POST.class_id == class.id|stringformat:"s" %}selected{% endif %}>
+                                    {{ class.name }}
+                                </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <!-- Academic Session -->
+                    <div class="form-group">
+                        <label for="session">
+                            <svg xmlns="http://www.w3.org/2000/svg"
+                                 fill="none" viewBox="0 0 24 24"
+                                 stroke="currentColor" stroke-width="2">
+                                <path stroke-linecap="round"
+                                      stroke-linejoin="round"
+                                      d="M8 2v4m8-4v4M3 10h18M5 4h14a2 2 0 012 2v14H3V6a2 2 0 012-2z"/>
+                            </svg>
+                            Academic Session
+                        </label>
+
+                        <select name="session" id="session" required>
+                            <option value="">Choose academic session</option>
+
+                            {% for session in sessions %}
+                                <option value="{{ session }}"
+                                    {% if request.POST.session == session %}selected{% endif %}>
+                                    {{ session }}
+                                </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <!-- Term -->
+                    <div class="form-group">
+                        <label for="term">
+                            <svg xmlns="http://www.w3.org/2000/svg"
+                                 fill="none" viewBox="0 0 24 24"
+                                 stroke="currentColor" stroke-width="2">
+                                <path stroke-linecap="round"
+                                      stroke-linejoin="round"
+                                      d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/>
+                            </svg>
+                            Select Term
+                        </label>
+
+                        <select name="term" id="term" required>
+                            <option value="">Choose term</option>
+
+                            <option value="1"
+                                {% if request.POST.term == "1" %}selected{% endif %}>
+                                First Term
+                            </option>
+
+                            <option value="2"
+                                {% if request.POST.term == "2" %}selected{% endif %}>
+                                Second Term
+                            </option>
+
+                            <option value="3"
+                                {% if request.POST.term == "3" %}selected{% endif %}>
+                                Third Term
+                            </option>
+                        </select>
+                    </div>
+
+                    <!-- Submit -->
+                    <button type="submit" class="selection-button">
+                        <svg xmlns="http://www.w3.org/2000/svg"
+                             fill="none" viewBox="0 0 24 24"
+                             stroke="currentColor" stroke-width="2">
+                            <path stroke-linecap="round"
+                                  stroke-linejoin="round"
+                                  d="M9 5l7 7-7 7"/>
+                        </svg>
+                        View Class Broadsheet
+                    </button>
+
+                    <div class="form-note">
+                        <svg xmlns="http://www.w3.org/2000/svg"
+                             fill="none" viewBox="0 0 24 24"
+                             stroke="currentColor" stroke-width="2">
+                            <path stroke-linecap="round"
+                                  stroke-linejoin="round"
+                                  d="M13 16h-1v-4h-1m1-4h.01M12 22a10 10 0 110-20 10 10 0 010 20z"/>
+                        </svg>
+
+                        <span>
+                            Select the correct academic session and term
+                            to view the corresponding class broadsheet.
+                        </span>
+                    </div>
+
+                </form>
+
+            {% else %}
+
+                <div class="empty-state">
+
+                    <div class="empty-state-icon">
+                        <svg xmlns="http://www.w3.org/2000/svg"
+                             fill="none" viewBox="0 0 24 24"
+                             stroke="currentColor" stroke-width="1.8">
+                            <path stroke-linecap="round"
+                                  stroke-linejoin="round"
+                                  d="M12 9v4m0 4h.01M10.3 3.9L1.8 18a2 2 0 001.7 3h17a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z"/>
+                        </svg>
+                    </div>
+
+                    <h3>No Classes Available</h3>
+
+                    <p>
+                        There are currently no classes assigned to you
+                        or available in this school.
+                        Please contact your school administrator.
+                    </p>
+
+                </div>
+
+            {% endif %}
+
+        </div>
+
+        <p class="text-center text-xs text-gray-400 mt-6">
+            TECHCENTER School Portal
+        </p>
+
+    </div>
+</div>
+
+{% endblock %}
