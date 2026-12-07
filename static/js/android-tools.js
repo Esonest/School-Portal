@@ -1528,9 +1528,10 @@ updateNotificationCount();
 })();
 
 
+
 /* ==========================================
-   TECHCENTER ANDROID — HIDE APP NAVIGATION
-   WHEN PRINTING OR SAVING PDF
+   TECHCENTER ANDROID — TRANSCRIPT PDF PRINT FIX
+   Hide app navigation and correct WebView pagination
 ========================================== */
 
 (function () {
@@ -1543,42 +1544,50 @@ updateNotificationCount();
     printStyle.textContent = `
         @media print {
 
-            /* Android top toolbar:
-               zoom, dark/light mode and Alerts */
+            @page {
+                size: A4 portrait;
+                margin: 10mm;
+            }
+
+            /* Reset the page itself */
+            html,
+            body {
+                width: 100% !important;
+                height: auto !important;
+                min-height: 0 !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                overflow: visible !important;
+                zoom: 1 !important;
+                transform: none !important;
+                background: #fff !important;
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
+            }
+
+            /* Remove Android top toolbar */
             #android-display-toolbar,
 
-            /* Android role-based bottom navigation */
+            /* Remove Android bottom navigation */
             #techcenter-app-navigation,
 
-            /* Navigation popup and its contents */
+            /* Remove role navigation popup */
             #tc-role-nav-popup,
             #tc-role-nav-items,
             .tc-role-nav-link,
             .tc-role-nav-settings,
             .tc-role-popup-link,
 
-            /* Android notification popups */
+            /* Remove notification popups and overlays */
             #tc-push-popup,
             #tc-guest-push-popup,
             #android-notification-overlay {
 
                 display: none !important;
                 visibility: hidden !important;
-
-                position: absolute !important;
-                left: -10000px !important;
-                top: -10000px !important;
-
-                width: 0 !important;
-                height: 0 !important;
-
-                margin: 0 !important;
-                padding: 0 !important;
-
-                overflow: hidden !important;
             }
 
-            /* Remove space reserved for Android navigation */
+            /* Remove reserved navigation space */
             html.tc-has-role-nav body {
                 padding-bottom: 0 !important;
             }
@@ -1586,9 +1595,234 @@ updateNotificationCount();
             html.tc-has-role-nav {
                 scroll-padding-bottom: 0 !important;
             }
+
+            /* Reset Android's interactive zoom */
+            #android-zoom-content {
+                display: block !important;
+                width: 100% !important;
+                max-width: 100% !important;
+                height: auto !important;
+                min-height: 0 !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                overflow: visible !important;
+                zoom: 1 !important;
+                transform: none !important;
+                position: static !important;
+            }
+
+            /* Transcript document */
+            .transcript-document {
+                display: block !important;
+                position: static !important;
+                width: 100% !important;
+                max-width: 100% !important;
+                height: auto !important;
+                min-height: 0 !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                overflow: visible !important;
+                zoom: 1 !important;
+                transform: none !important;
+
+                break-before: auto !important;
+                break-after: auto !important;
+                break-inside: auto !important;
+
+                page-break-before: auto !important;
+                page-break-after: auto !important;
+                page-break-inside: auto !important;
+            }
+
+            /* Allow transcript sections to flow naturally */
+            .school-header,
+            .student-panel,
+            .session,
+            .closing-section,
+            .comment-box,
+            .summary-table,
+            .subject-highlights,
+            .footer-note {
+
+                position: static !important;
+                height: auto !important;
+                min-height: 0 !important;
+                max-width: 100% !important;
+                overflow: visible !important;
+
+                break-before: auto !important;
+                break-after: auto !important;
+                break-inside: auto !important;
+
+                page-break-before: auto !important;
+                page-break-after: auto !important;
+                page-break-inside: auto !important;
+            }
+
+            .school-header {
+                width: 100% !important;
+                margin-bottom: 10px !important;
+            }
+
+            .school-logo {
+                width: 65px !important;
+                height: 65px !important;
+                object-fit: contain !important;
+            }
+
+            .student-panel {
+                width: 100% !important;
+                margin-bottom: 12px !important;
+            }
+
+            .session {
+                display: block !important;
+                width: 100% !important;
+                margin-top: 12px !important;
+            }
+
+            .session-heading,
+            .class-label,
+            .summary-title {
+                break-after: avoid !important;
+                page-break-after: avoid !important;
+            }
+
+            /* Results table */
+            .results-table {
+                display: table !important;
+                width: 100% !important;
+                min-width: 0 !important;
+                max-width: 100% !important;
+                table-layout: fixed !important;
+                border-collapse: collapse !important;
+                border-spacing: 0 !important;
+                margin-bottom: 10px !important;
+                break-inside: auto !important;
+                page-break-inside: auto !important;
+            }
+
+            .results-table thead {
+                display: table-header-group !important;
+            }
+
+            .results-table tbody {
+                display: table-row-group !important;
+            }
+
+            .results-table tr {
+                break-inside: avoid !important;
+                page-break-inside: avoid !important;
+            }
+
+            .results-table th,
+            .results-table td {
+                font-size: 7px !important;
+                padding: 4px 2px !important;
+                white-space: normal !important;
+                overflow-wrap: break-word !important;
+                word-wrap: break-word !important;
+            }
+
+            .results-table th:first-child,
+            .results-table td:first-child {
+                width: 24% !important;
+            }
+
+            /* Summary */
+            .summary-table {
+                width: 100% !important;
+                margin: 0 0 10px !important;
+                border-collapse: collapse !important;
+                border-spacing: 0 !important;
+                table-layout: fixed !important;
+            }
+
+            .summary-card {
+                padding: 6px 3px !important;
+            }
+
+            .summary-card .value {
+                font-size: 11px !important;
+            }
+
+            /* Subject highlights */
+            .subject-highlights {
+                width: 100% !important;
+                margin-bottom: 8px !important;
+                table-layout: fixed !important;
+                border-collapse: collapse !important;
+            }
+
+            .subject-highlights td {
+                width: 50% !important;
+                padding: 6px !important;
+            }
+
+            /* Comments */
+            .comment-box {
+                display: block !important;
+                width: 100% !important;
+                margin-top: 7px !important;
+                padding: 7px 9px !important;
+                white-space: normal !important;
+                overflow-wrap: break-word !important;
+            }
+
+            .comment-box p {
+                margin: 0 !important;
+                orphans: 2;
+                widows: 2;
+            }
+
+            /* Official stamp and signature */
+            .closing-section {
+                width: 100% !important;
+                margin-top: 18px !important;
+            }
+
+            .signature-table {
+                width: 100% !important;
+                table-layout: fixed !important;
+                border-collapse: collapse !important;
+            }
+
+            .signature-table tr {
+                break-inside: avoid !important;
+                page-break-inside: avoid !important;
+            }
+
+            .approval-images {
+                min-height: 65px !important;
+            }
+
+            .stamp-image {
+                max-width: 85px !important;
+                max-height: 70px !important;
+                object-fit: contain !important;
+            }
+
+            .signature-image {
+                max-width: 105px !important;
+                max-height: 45px !important;
+                object-fit: contain !important;
+            }
+
+            /* Footer */
+            .footer-note {
+                width: 100% !important;
+                margin-top: 12px !important;
+                padding-top: 6px !important;
+            }
+
+            img {
+                max-width: 100% !important;
+            }
         }
     `;
 
-    document.head.appendChild(printStyle);
+    if (!document.getElementById(printStyle.id)) {
+        document.head.appendChild(printStyle);
+    }
 
 })();
