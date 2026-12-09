@@ -3,7 +3,7 @@ from django.contrib.auth.decorators import login_required, user_passes_test
 from accounts.models import School, User, SchoolAdmin
 from attendance.models import Attendance
 from students.models import Announcement
-from results.models import ClassScoreSetting, ClassSubjectTeacher, Subject
+from results.models import ClassScoreSetting, ClassSubjectTeacher, Subject, GradeSetting
 from finance.models import SchoolTermSetting
 from django.shortcuts import get_object_or_404
 from results.utils import SESSION_CHOICES, normalize_latex, portal_required
@@ -4376,6 +4376,7 @@ from students.models import PromotionHistory
 from accounts.models import SystemSetting
 from finance.utils import get_next_term_begins
 
+
 @login_required
 def admin_student_results(request, student_id):
     student = get_object_or_404(Student, id=student_id)
@@ -4383,30 +4384,58 @@ def admin_student_results(request, student_id):
 
     term = request.GET.get("term")
     session = request.GET.get("session")
-    next_term_begins = get_next_term_begins(
-        school=school,
-        session=session,
-        term=term
-    )
 
     if not term or not session:
-        latest_score = Score.objects.filter(student=student).order_by("-session").first()
+        latest_score = Score.objects.filter(
+            student=student
+        ).order_by("-session").first()
+
         if latest_score:
             term = term or latest_score.term
             session = session or latest_score.session
 
     if session not in SESSION_LIST:
         raise ValueError(f"Invalid session supplied: {session}")
-    
+
+    next_term_begins = get_next_term_begins(
+        school=school,
+        session=session,
+        term=term
+    )
+
     promotion = (
         PromotionHistory.objects
-       .filter(student=student, session__lte=session)
-       .order_by('-promoted_on')
-       .first()
+        .filter(student=student, session__lte=session)
+        .order_by("-promoted_on")
+        .first()
     )
-    exam_class = promotion.old_class if promotion else student.school_class
-    base_class_size = Student.objects.filter(school_class=exam_class).count()
-    
+
+    # Use the actual examination class recorded against the student's scores,
+# following build_student_result_context().
+    score_exam_class_id = (
+        Score.objects.filter(
+            student=student,
+            term=term,
+            session=session,
+            school=school,
+            school_class__isnull=False
+        )
+        .values_list("school_class_id", flat=True)
+        .first()
+    )
+
+    exam_class = (
+        SchoolClass.objects.filter(
+            id=score_exam_class_id,
+            school=school
+        ).first()
+        if score_exam_class_id
+        else (promotion.old_class if promotion else student.school_class)
+    )
+
+    base_class_size = Student.objects.filter(
+        school_class=exam_class
+    ).count()
 
     was_promoted_from_exam_class = PromotionHistory.objects.filter(
         student=student,
@@ -4415,36 +4444,65 @@ def admin_student_results(request, student_id):
     ).exists()
 
     class_size_at_session = (
-        base_class_size + 1 if was_promoted_from_exam_class else base_class_size
+        base_class_size + 1
+        if was_promoted_from_exam_class
+        else base_class_size
     )
-    # scores for this student, term, session
-    scores_qs = Score.objects.filter(
-        student=student, term=term, session=session
-    ).select_related("subject")
 
-    # teacher mapping
+    scores_qs = Score.objects.filter(
+        student=student,
+        term=term,
+        session=session
+    ).select_related("subject", "school_class")
+
     cst_qs = ClassSubjectTeacher.objects.filter(
-        school_class=student.school_class,
+        school_class=exam_class,
         subject__in=[s.subject for s in scores_qs]
     ).select_related("teacher__user")
 
     cst_map = {
-        cst.subject_id: cst.teacher.user.get_full_name() if cst.teacher else "N/A"
+        cst.subject_id: (
+            cst.teacher.user.get_full_name()
+            if cst.teacher else "N/A"
+        )
         for cst in cst_qs
     }
-    is_ca_enabled = scores_qs.filter(ca__gt=0).exists()  # <-- only True if any CA > 0
-    # ---------- Build score list ----------
+
+    is_ca_enabled = scores_qs.filter(ca__gt=0).exists()
+
+    # -------------------------------------------------
+    # Load grading settings using the same approach
+    # as build_student_result_context()
+    # -------------------------------------------------
+    # -------------------------------------------------
+# Class-specific grading settings
+# -------------------------------------------------
+    grade_settings_for_class = list(
+        GradeSetting.objects.filter(
+            school=school,
+            SchoolClass=exam_class,
+            min_score__isnull=False
+        ).order_by("-min_score")
+    )
+
+    def get_result_grade(score):
+        for setting in grade_settings_for_class:
+            if setting.min_score <= score:
+                return setting.grade
+
+        return "F"
+
+    # -------------------------------------------------
+    # Build score list
+    # -------------------------------------------------
     scores = []
     overall_total = 0
-    
 
     for s in scores_qs:
         ca = s.ca or 0
-        if ca > 0:
-            is_ca_enabled = True
-
         exam = s.exam or 0
         total = ca + exam
+
         overall_total += total
 
         scores.append({
@@ -4453,109 +4511,167 @@ def admin_student_results(request, student_id):
             "ca": ca,
             "exam": exam,
             "total": total,
-            "grade": grade_from_score_dynamic(total, school, student.school_class),
+            "grade": get_result_grade(total),
             "teacher": cst_map.get(s.subject_id, "N/A"),
         })
 
     avg = overall_total / len(scores) if scores else 0
-    best_subject = max(scores, key=lambda x: x["total"]) if scores else None
-    least_subject = min(scores, key=lambda x: x["total"]) if scores else None
 
-    # ---------- Ranking ----------
+    best_subject = (
+        max(scores, key=lambda x: x["total"])
+        if scores else None
+    )
+
+    least_subject = (
+        min(scores, key=lambda x: x["total"])
+        if scores else None
+    )
+
+    # -------------------------------------------------
+    # Ranking
+    # -------------------------------------------------
     class_qs = Score.objects.filter(
-        term=term, session=session, student__school_class=student.school_class
-    ).values("student").annotate(total=Sum(F("ca") + F("exam")))
+        term=term,
+        session=session,
+        student__school_class=student.school_class
+    ).values("student").annotate(
+        total=Sum(F("ca") + F("exam"))
+    )
 
-    ranking = sorted(class_qs, key=lambda x: x["total"] or 0, reverse=True)
+    ranking = sorted(
+        class_qs,
+        key=lambda x: x["total"] or 0,
+        reverse=True
+    )
+
     position = next(
-        (i for i, r in enumerate(ranking, start=1) if r["student"] == student.id),
+        (
+            i for i, r in enumerate(ranking, start=1)
+            if r["student"] == student.id
+        ),
         None
     )
+
     class_size = len(ranking)
 
-    # ---------- Formset ----------
-    ScoreFormSet = modelformset_factory(Score, form=ScoreForm, extra=0)
+    # -------------------------------------------------
+    # Formset
+    # -------------------------------------------------
+    ScoreFormSet = modelformset_factory(
+        Score,
+        form=ScoreForm,
+        extra=0
+    )
 
     if request.method == "POST":
+
         formset = ScoreFormSet(
             request.POST,
             queryset=scores_qs,
-            form_kwargs={"show_ca": is_ca_enabled}     #  ⭐ pass flag here
+            form_kwargs={"show_ca": is_ca_enabled}
         )
-        if request.method == "POST":
-            for s in scores_qs:
-                ca_key = f"ca_{s.id}"
-                exam_key = f"exam_{s.id}"
 
-                if ca_key in request.POST:
-                    try:
-                        s.ca = float(request.POST.get(ca_key, 0) or 0)
-                    except (TypeError, ValueError):
-                        s.ca = 0
+        for s in scores_qs:
+            ca_key = f"ca_{s.id}"
+            exam_key = f"exam_{s.id}"
 
-                if exam_key in request.POST:
-                    try:
-                        s.exam = float(request.POST.get(exam_key, 0) or 0)
-                    except (TypeError, ValueError):
-                        s.exam = 0
+            if ca_key in request.POST:
+                try:
+                    s.ca = float(request.POST.get(ca_key, 0) or 0)
+                except (TypeError, ValueError):
+                    s.ca = 0
 
-                s.save()
+            if exam_key in request.POST:
+                try:
+                    s.exam = float(request.POST.get(exam_key, 0) or 0)
+                except (TypeError, ValueError):
+                    s.exam = 0
 
-            psychomotor_obj, _ = Psychomotor.objects.get_or_create(
-                student=student,
-                term=term,
-                session=session
-            )
+            s.save()
 
-            for field in ["neatness", "agility", "creativity", "sports", "handwriting"]:
-                value = request.POST.get(field)
-                if value:
-                    setattr(psychomotor_obj, field, int(value))
+        psychomotor_obj, _ = Psychomotor.objects.get_or_create(
+            student=student,
+            term=term,
+            session=session
+        )
 
-            psychomotor_obj.save()  
+        for field in [
+            "neatness",
+            "agility",
+            "creativity",
+            "sports",
+            "handwriting"
+        ]:
+            value = request.POST.get(field)
+            if value:
+                setattr(psychomotor_obj, field, int(value))
 
-            affective_obj, _ = Affective.objects.get_or_create(
-                student=student,
-                term=term,
-                session=session
-            )
+        psychomotor_obj.save()
 
-            for field in ["punctuality", "cooperation", "behavior", "attentiveness", "perseverance"]:
-                value = request.POST.get(field)
-                if value:
-                    setattr(affective_obj, field, int(value))
+        affective_obj, _ = Affective.objects.get_or_create(
+            student=student,
+            term=term,
+            session=session
+        )
 
-            affective_obj.save()  
+        for field in [
+            "punctuality",
+            "cooperation",
+            "behavior",
+            "attentiveness",
+            "perseverance"
+        ]:
+            value = request.POST.get(field)
+            if value:
+                setattr(affective_obj, field, int(value))
 
-            rc, _ = ResultComment.objects.get_or_create(
-                student=student,
-                term=term,
-                session=session,
-                defaults={"school": school}
-            )
+        affective_obj.save()
 
-            rc.teacher_comment = request.POST.get("teacher_comment", "")
-            rc.principal_comment = request.POST.get("principal_comment", "")
-            rc.save()
-            
-        
+        rc, _ = ResultComment.objects.get_or_create(
+            student=student,
+            term=term,
+            session=session,
+            defaults={"school": school}
+        )
 
-            return redirect(request.path + f"?term={term}&session={session}")
+        rc.teacher_comment = request.POST.get(
+            "teacher_comment", ""
+        )
+        rc.principal_comment = request.POST.get(
+            "principal_comment", ""
+        )
+        rc.save()
+
+        return redirect(
+            request.path + f"?term={term}&session={session}"
+        )
 
     else:
         formset = ScoreFormSet(
             queryset=scores_qs,
-            form_kwargs={"show_ca": is_ca_enabled}     #  ⭐ GET branch too
+            form_kwargs={"show_ca": is_ca_enabled}
         )
 
-    # ---------- other objects ----------
+    # -------------------------------------------------
+    # Other objects
+    # -------------------------------------------------
     psychomotor = Psychomotor.objects.filter(
-        student=student, term=term, session=session).first()
+        student=student,
+        term=term,
+        session=session
+    ).first()
+
     affective = Affective.objects.filter(
-        student=student, term=term, session=session).first()
+        student=student,
+        term=term,
+        session=session
+    ).first()
 
     result_comment = ResultComment.objects.filter(
-        student=student, term=term, session=session).first()
+        student=student,
+        term=term,
+        session=session
+    ).first()
 
     attendance_qs = Attendance.objects.filter(
         student=student,
@@ -4564,11 +4680,14 @@ def admin_student_results(request, student_id):
     )
 
     attendance_total = attendance_qs.count()
-    attendance_present = attendance_qs.filter(status="present").count()
+    attendance_present = attendance_qs.filter(
+        status="present"
+    ).count()
 
-    attendance_percent = 0
-    if attendance_total > 0:
-        attendance_percent = round((attendance_present / attendance_total) * 100, 1)    
+    attendance_percent = (
+        round((attendance_present / attendance_total) * 100, 1)
+        if attendance_total else 0
+    )
 
     context = {
         "student": student,
@@ -4598,21 +4717,30 @@ def admin_student_results(request, student_id):
             "attentiveness": "Attentiveness",
             "perseverance": "Perseverance",
         },
-        "teacher_comment": result_comment.teacher_comment if result_comment else "",
-        "principal_comment": result_comment.principal_comment if result_comment else "",
+        "teacher_comment": (
+            result_comment.teacher_comment
+            if result_comment else ""
+        ),
+        "principal_comment": (
+            result_comment.principal_comment
+            if result_comment else ""
+        ),
         "selected_term": term,
         "selected_session": session,
-
-        # key for template + form
         "is_ca_enabled": is_ca_enabled,
-
         "formset": formset,
         "attendance_total": attendance_total,
         "attendance_present": attendance_present,
         "attendance_percent": attendance_percent,
+        "grade_legend": grade_settings_for_class
     }
 
-    return render(request, "school_admin/admin/student_results.html", context)
+    return render(
+        request,
+        "school_admin/admin/student_results.html",
+        context
+    )
+
 
 
 
@@ -4660,6 +4788,35 @@ def admin_student_cumulative(request, student_id):
     )
 
     exam_class = promotion.old_class if promotion else student.school_class
+    # Use the same class-specific grading approach as
+# build_student_result_context().
+    grade_settings = list(
+        GradeSetting.objects.filter(
+            school=school
+        ).order_by("-min_score")
+    )
+
+    grade_settings_for_class = [
+        gs for gs in grade_settings
+        if gs.SchoolClass_id == (
+            exam_class.id if exam_class else None
+        )
+    ]
+
+    grade_legend = [
+        gs for gs in grade_settings_for_class
+        if gs.min_score is not None
+    ]
+
+    def get_cumulative_grade(score):
+        for setting in grade_settings_for_class:
+            if (
+                setting.min_score is not None
+                and setting.min_score <= score
+            ):
+                return setting.grade
+
+        return "F"
     base_class_size = Student.objects.filter(school_class=exam_class).count()
     
 
@@ -4765,19 +4922,25 @@ def admin_student_cumulative(request, student_id):
                 "ca": ca,
                 "exam": exam,
                 "total": total,
-                "grade": grade_from_score_dynamic(total, school),
+                "grade": get_cumulative_grade(total),
                 "teacher": sc.teacher.user.get_full_name() if sc.teacher else cst_map.get(subj.id, "N/A"),
             }
 
         term_totals = [v["total"] for v in [entry[t] for t in TERM_LABELS] if v]
         avg = sum(term_totals)/len(term_totals) if term_totals else 0
         entry["Average"] = avg
-        entry["AverageGrade"] = grade_from_score_dynamic(avg, school) if term_totals else "N/A"
+        entry["AverageGrade"] = (
+            get_cumulative_grade(avg)
+            if term_totals else "N/A"
+        )
         subjects[subj.name] = entry
 
     subject_avgs = [data["Average"] for data in subjects.values()]
     avg_total = sum(subject_avgs)/len(subject_avgs) if subject_avgs else 0
-    overall_avg_grade = grade_from_score_dynamic(avg_total, school) if subject_avgs else "N/A"
+    overall_avg_grade = (
+        get_cumulative_grade(avg_total)
+        if subject_avgs else "N/A"
+    )
     best_subject = max(subjects.items(), key=lambda kv: kv[1]["Average"])[0] if subjects else ""
     weak_subject = min(subjects.items(), key=lambda kv: kv[1]["Average"])[0] if subjects else ""
     overall_total = sum(subject_avgs)
@@ -4859,6 +5022,7 @@ def admin_student_cumulative(request, student_id):
         "principal_signature_url": principal_signature_url,
         "show_ca": show_ca,
         "exam_class": exam_class,
+        "grade_legend": grade_legend,
         "promotion_history": promotion_history
     }
 

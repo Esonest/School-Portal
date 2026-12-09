@@ -85,7 +85,13 @@
           {{ form.instance.ca|add:form.instance.exam }}
         </td>
 
-        <td class="p-2 text-center">{{ form.instance.grade }}</td>
+       <td class="p-2 text-center">
+    {% for s in scores %}
+        {% if s.subject == form.instance.subject.name %}
+            {{ s.grade }}
+        {% endif %}
+    {% endfor %}
+</td>
 
         <td class="p-2 text-center">
           {% for s in scores %}
