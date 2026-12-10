@@ -11,35 +11,157 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
 
   <style>
-    body { background: #f0f0f0; padding: 10px; }
+    body {
+    background: #f1f5f9;
+    padding: 10px;
+}
 
-    .result-card { 
-      max-width: 210mm; 
-      margin: 0 auto 20px; 
-      background: #fff; 
-      border: 1px solid #000; 
-      padding: 10px; 
-      position: relative;
-      page-break-before: always; 
-      page-break-inside: avoid;  
-    }
+.result-watermark {
+    --school-color: #1d4ed8;
+    --school-blend: #0891b2;
+}
 
-    .result-card:first-child { page-break-before: auto; }
+.result-watermark[data-school-color="blue"] {
+    --school-color: #1d4ed8;
+    --school-blend: #0891b2;
+}
+
+.result-watermark[data-school-color="indigo"] {
+    --school-color: #4338ca;
+    --school-blend: #7c3aed;
+}
+
+.result-watermark[data-school-color="green"] {
+    --school-color: #15803d;
+    --school-blend: #0f766e;
+}
+
+.result-watermark[data-school-color="red"] {
+    --school-color: #b91c1c;
+    --school-blend: #c2410c;
+}
+
+.result-watermark[data-school-color="yellow"] {
+    --school-color: #a16207;
+    --school-blend: #c2410c;
+}
+
+.result-watermark[data-school-color="purple"] {
+    --school-color: #7e22ce;
+    --school-blend: #be185d;
+}
+
+.result-watermark[data-school-color="pink"] {
+    --school-color: #be185d;
+    --school-blend: #9333ea;
+}
+
+.result-watermark[data-school-color="teal"] {
+    --school-color: #0f766e;
+    --school-blend: #0369a1;
+}
+
+.result-watermark[data-school-color="gray"] {
+    --school-color: #374151;
+    --school-blend: #475569;
+}
+
+    .result-card {
+    max-width: 210mm;
+    margin: 0 auto 20px;
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    padding: 10px;
+    position: relative;
+    page-break-before: always;
+    page-break-inside: avoid;
+    box-shadow: 0 3px 15px rgba(0,0,0,.08);
+}
+
+.result-card:first-child {
+    page-break-before: auto;
+}
 
     .result-watermark::before {
-      content: "";
-      position: absolute;
-      inset: 0;
-      background-image: url('{{ school.logo.url }}');
-      background-repeat: no-repeat;
-      background-position: center;
-      background-size: 320px;
-      opacity: 0.06;
-      pointer-events: none;
-      z-index: 0;
-    }
+    content: "";
+    position: absolute;
+    inset: 0;
 
-    .result-content { position: relative; z-index: 1; }
+    {% if school.logo %}
+    background-image: url('{{ school.logo.url }}');
+    {% endif %}
+
+    background-repeat: no-repeat;
+    background-position: center;
+    background-size: 320px;
+    opacity: 0.045;
+    pointer-events: none;
+    z-index: 0;
+}
+
+.result-content {
+    position: relative;
+    z-index: 1;
+}
+
+/* THEMED SECTION HEADINGS */
+
+.section-heading {
+    background: linear-gradient(
+        90deg,
+        var(--school-color),
+        var(--school-blend)
+    );
+    color: white;
+    font-weight: bold;
+    text-transform: uppercase;
+    text-align: center;
+    padding: 7px 10px;
+    border-radius: 5px;
+    margin-top: 15px;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+}
+
+.subsection-heading {
+    background: linear-gradient(
+        90deg,
+        var(--school-color),
+        var(--school-blend)
+    );
+    color: white;
+    font-weight: bold;
+    text-align: center;
+    padding: 6px;
+    border-radius: 4px;
+    margin-bottom: 8px;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+}
+
+/* TABLE HEADINGS */
+
+.result-content table thead th {
+    background: var(--school-color);
+    color: white;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+}
+
+/* RESULT SUMMARY */
+
+.result-summary {
+    border-top: 4px solid var(--school-color);
+    border-bottom: 4px solid var(--school-blend);
+    background: #f8fafc;
+}
+
+/* LOW SCORES */
+
+.low-score {
+    color: #dc2626 !important;
+    font-weight: bold !important;
+}
 
     table th { background: #f3f3f3; position: sticky; top: 0; z-index: 2; }
 
@@ -434,7 +556,13 @@
 
 <div class="print-wrapper">
 {% for r in results %}
-<div id="student-{{ r.student.id }}" class="result-card result-watermark">
+<div
+    id="student-{{ r.student.id }}"
+    class="result-card result-watermark"
+    data-school-color="{{ school.theme_color|default:'blue' }}"
+    data-ca-max="{{ r.ca_max|default:0 }}"
+    data-exam-max="{{ r.exam_max|default:0 }}"
+>
   <div class="result-content">
 
    <!-- PER-STUDENT ACTIONS -->
@@ -456,7 +584,12 @@
       {% if school.logo %}
         <img src="{{ school.logo.url }}" class="h-16 mx-auto mb-1" />
       {% endif %}
-      <h1 class="text-2xl font-bold text-{{ school.theme_color }}-600">{{ school.name }}</h1>
+      <h1
+    class="text-2xl font-bold"
+    style="color: var(--school-color)"
+>
+    {{ school.name }}
+</h1>
       <p class="italic text-sm"><strong>{{ school.motto }}</strong></p>
       <p class="text-xs">{{ school.address }}</p>
     </div>
@@ -487,13 +620,13 @@
     </div>
 
     <!-- ACADEMIC PERFORMANCE -->
-    <h2 class="font-bold mt-4 uppercase text-center border border-black py-1">
-      Academic Performance
-    </h2>
+    <h2 class="section-heading">
+    Academic Performance
+</h2>
 
     <table class="w-full border border-black border-collapse mt-2 text-xs">
       <thead>
-        <tr class="bg-gray-200">
+        <tr>
           <th class="border border-black p-1 text-left">Subject</th>
           {% if r.class_has_ca %}
             <th class="border border-black p-1 text-center">CA</th>
@@ -514,10 +647,25 @@
         <tr>
           <td class="border border-black p-1">{{ s.subject }}</td>
           {% if r.class_has_ca %}
-            <td class="border border-black p-1 text-center">{{ s.ca|default:"0" }}</td>
+            <td
+    class="border border-black p-1 text-center score-highlight"
+    data-score-type="ca"
+>
+    {{ s.ca|default:"0" }}
+</td>
           {% endif %}
-          <td class="border border-black p-1 text-center">{{ s.exam }}</td>
-          <td class="border border-black p-1 text-center font-semibold">{{ s.total }}</td>
+          <td
+    class="border border-black p-1 text-center score-highlight"
+    data-score-type="exam"
+>
+    {{ s.exam }}
+</td>
+          <td
+    class="border border-black p-1 text-center font-semibold score-highlight"
+    data-score-type="total"
+>
+    {{ s.total }}
+</td>
           <td class="border border-black p-1 text-center">{{ s.class_average }}</td>
           <td class="border border-black p-1 text-center">{{ s.grade }}</td>
           <td class="border border-black p-1 text-center">{{ s.grade_interpretation }}</td>
@@ -531,7 +679,7 @@
     </table>
 
     <!-- SUMMARY -->
-    <div class="grid grid-cols-2 gap-4 mt-4 border border-black p-2 text-sm">
+    <div class="grid grid-cols-2 gap-4 mt-4 p-3 text-sm result-summary">
       <div>
         <p><strong>Total:</strong> {{ r.overall_total }}</p>
         <p><strong>Average:</strong> {{ r.avg|floatformat:2 }}</p>
@@ -558,15 +706,15 @@
     </div>
 
     <!-- PSYCHOMOTOR & AFFECTIVE -->
-    <h2 class="font-bold mt-4 uppercase text-center border border-black py-1">
-      Psychomotor & Affective Domain
-    </h2>
+    <h2 class="section-heading">
+    Psychomotor & Affective Domain
+</h2>
 
     <div class="grid grid-cols-2 gap-4 mt-2 border border-black p-3 text-xs">
 
       <!-- PSYCHOMOTOR -->
       <div>
-        <p class="font-semibold mb-2">Psychomotor</p>
+        <p class="subsection-heading">Psychomotor</p>
         {% if r.psychomotor %}
         <ul class="space-y-1">
           {% for attr in "neatness,agility,creativity,sports,handwriting"|split:"," %}
@@ -589,7 +737,7 @@
 
       <!-- AFFECTIVE -->
       <div>
-        <p class="font-semibold mb-2">Affective</p>
+        <p class="subsection-heading">Affective</p>
         {% if r.affective %}
         <ul class="space-y-1">
           {% for attr in "punctuality,cooperation,behavior,attentiveness,perseverance"|split:"," %}
@@ -618,9 +766,9 @@
 
         <!-- DOMAIN LEGEND -->
         <div>
-          <h3 class="font-bold uppercase border-b border-black mb-1 pb-1">
-            Domain Legend
-          </h3>
+         <h3 class="subsection-heading">
+    Domain Legend
+</h3>
 
           <div class="space-y-1">
             <div class="flex justify-between">
@@ -652,9 +800,9 @@
 
         <!-- GRADING KEY -->
         <div>
-          <h3 class="font-bold uppercase border-b border-black mb-1 pb-1">
-            Grading Key
-          </h3>
+          <h3 class="subsection-heading">
+    Grading Key
+</h3>
 
           <table class="w-full border border-black border-collapse text-[11px]">
             <thead>
@@ -695,6 +843,7 @@
     </div>
 
     <!-- COMMENTS -->
+     <h2 class="section-heading">Comments</h2>
     <div class="mt-4 border border-black p-2 text-sm">
       <p><strong>Teacher’s Comment:</strong> {{ r.teacher_comment }}</p>
       <p class="mt-2"><strong>Principal’s Comment:</strong> {{ r.principal_comment }}</p>
@@ -702,7 +851,7 @@
 
     <!-- NEXT TERM INFO -->
     <div class="mt-4 border border-black p-2 text-sm">
-      <p class="text-xl font-bold text-{{ school.theme_color }}-600">
+      <p class="text-xl font-bold" style="color: var(--school-color)">
         <strong>Next Term Begins On:</strong>
         <span class="ml-1">{{ r.next_term_begins|date:"l, jS F Y"|default:"________________" }}</span>
       </p>
@@ -738,6 +887,49 @@
 
 
 <script>
+
+  // ==========================================
+// LOW SCORE HIGHLIGHTING
+// ==========================================
+
+function applyLowScoreHighlighting() {
+
+    document.querySelectorAll(".result-card").forEach(function(card) {
+
+        const caMax = Number(card.dataset.caMax) || 0;
+        const examMax = Number(card.dataset.examMax) || 0;
+        const totalMax = caMax + examMax;
+
+        card.querySelectorAll(".score-highlight").forEach(function(cell) {
+
+            const score = Number(
+                cell.textContent.trim().replace(/,/g, "")
+            );
+
+            if (!Number.isFinite(score)) return;
+
+            const type = cell.dataset.scoreType;
+
+            let maximum = 0;
+
+            if (type === "ca") maximum = caMax;
+            if (type === "exam") maximum = examMax;
+            if (type === "total") maximum = totalMax;
+
+            if (maximum > 0 && score < maximum / 2) {
+                cell.classList.add("low-score");
+            }
+
+        });
+
+    });
+
+}
+
+document.addEventListener(
+    "DOMContentLoaded",
+    applyLowScoreHighlighting
+);
 
 // ==========================================
 // PRINT ONLY ONE STUDENT - ANDROID FRIENDLY

@@ -61,6 +61,130 @@
       z-index: 1;
     }
 
+    /* =========================================
+   SCHOOL COLOUR THEMES
+   Strong colours with complementary blends
+========================================= */
+
+.result-watermark {
+    --school-color: #1d4ed8;
+    --blend-color: #0891b2;
+}
+
+/* Indigo */
+.result-watermark[data-school-color="indigo"] {
+    --school-color: #4338ca;
+    --blend-color: #7c3aed;
+}
+
+/* Blue */
+.result-watermark[data-school-color="blue"] {
+    --school-color: #1d4ed8;
+    --blend-color: #0891b2;
+}
+
+/* Green */
+.result-watermark[data-school-color="green"] {
+    --school-color: #15803d;
+    --blend-color: #0f766e;
+}
+
+/* Red */
+.result-watermark[data-school-color="red"] {
+    --school-color: #b91c1c;
+    --blend-color: #c2410c;
+}
+
+/* Yellow - darker gold for readability */
+.result-watermark[data-school-color="yellow"] {
+    --school-color: #a16207;
+    --blend-color: #c2410c;
+}
+
+/* Purple */
+.result-watermark[data-school-color="purple"] {
+    --school-color: #7e22ce;
+    --blend-color: #be185d;
+}
+
+/* Pink */
+.result-watermark[data-school-color="pink"] {
+    --school-color: #be185d;
+    --blend-color: #9333ea;
+}
+
+/* Teal */
+.result-watermark[data-school-color="teal"] {
+    --school-color: #0f766e;
+    --blend-color: #0369a1;
+}
+
+/* Gray */
+.result-watermark[data-school-color="gray"] {
+    --school-color: #374151;
+    --blend-color: #475569;
+}
+
+/* Main section headings */
+.section-heading {
+    background: linear-gradient(
+        110deg,
+        var(--school-color),
+        var(--blend-color)
+    ) !important;
+    color: #ffffff !important;
+    border: none !important;
+    padding: 8px 10px !important;
+    border-radius: 4px;
+    font-weight: 800;
+    letter-spacing: 0.4px;
+    text-shadow: 0 1px 2px rgba(0,0,0,0.25);
+}
+
+/* Smaller headings */
+.subsection-heading {
+    background: linear-gradient(
+        110deg,
+        var(--school-color),
+        var(--blend-color)
+    );
+    color: #ffffff !important;
+    padding: 5px 7px;
+    border-radius: 3px;
+    font-weight: 700;
+    margin-bottom: 6px;
+}
+
+/* Academic table heading */
+.table-heading th {
+    background: var(--school-color) !important;
+    color: #ffffff !important;
+    font-weight: 700;
+    border-color: rgba(255,255,255,0.4) !important;
+}
+
+/* Give the student summary a school-colour accent */
+.result-summary {
+    border-top: 4px solid var(--school-color) !important;
+    border-bottom: 2px solid var(--blend-color) !important;
+}
+
+/* Low scores */
+.low-score {
+    color: #dc2626 !important;
+    font-weight: 800 !important;
+}
+
+/* Preserve colours when printing or downloading PDF */
+@media print {
+    .section-heading,
+    .subsection-heading,
+    .table-heading th {
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+    }
+}
+
     /* ===== STAR LEGEND (WAEC / NECO STYLE) ===== */
     .legend-box {
       margin-top: 6px;
@@ -284,7 +408,8 @@
 
 <body class="bg-gray-100 p-4 text-black">
 
-<div class="max-w-[210mm] mx-auto bg-white border border-black p-4 result-watermark">
+<div class="max-w-[210mm] mx-auto bg-white border border-black p-4 result-watermark"
+     data-school-color="{{ school.theme_color|default:'blue' }}">
 
 <div class="result-content">
 
@@ -324,13 +449,13 @@
   </div>
 
   <!-- ACADEMIC PERFORMANCE -->
-  <h2 class="font-bold mt-4 uppercase text-center border border-black py-1">
+  <h2 class="section-heading mt-4 uppercase text-center">
     Academic Performance
-  </h2>
+</h2>
 
   <table class="w-full border border-black border-collapse mt-2 text-xs">
     <thead>
-      <tr class="bg-gray-200">
+      <tr class="table-heading">
         <th class="border border-black p-1 text-left">Subject</th>
         {% if class_has_ca %}
           <th class="border border-black p-1 text-center">CA</th>
@@ -347,21 +472,51 @@
     </thead>
 
     <tbody>
-      {% for s in scores %}
-      <tr>
-        <td class="border border-black p-1">{{ s.subject }}</td>
-        {% if class_has_ca %}
-          <td class="border border-black p-1 text-center">{{ s.ca|default:"0" }}</td>
-        {% endif %}
-        <td class="border border-black p-1 text-center">{{ s.exam }}</td>
-        <td class="border border-black p-1 text-center font-semibold">{{ s.total }}</td>
-        <td class="border border-black p-1 text-center">{{ s.class_average }}</td>
-        <td class="border border-black p-1 text-center">{{ s.grade }}</td>
-        <td class="border border-black p-1 text-center">{{ s.grade_interpretation }}</td>
-        {% if show_teacher_on_result %}
-          <td class="border border-black p-1 text-center">{{ s.teacher }}</td>
-        {% endif %}
-      </tr>
+  {% for s in scores %}
+  <tr>
+    <td class="border border-black p-1">{{ s.subject }}</td>
+
+    {% if class_has_ca %}
+      <td
+        class="border border-black p-1 text-center score-highlight"
+        data-score-type="ca"
+      >
+        {{ s.ca|default:"0" }}
+      </td>
+    {% endif %}
+
+    <td
+      class="border border-black p-1 text-center score-highlight"
+      data-score-type="exam"
+    >
+      {{ s.exam|default:"0" }}
+    </td>
+
+    <td
+      class="border border-black p-1 text-center font-semibold score-highlight"
+      data-score-type="total"
+    >
+      {{ s.total|default:"0" }}
+    </td>
+
+    <td class="border border-black p-1 text-center">
+      {{ s.class_average }}
+    </td>
+
+    <td class="border border-black p-1 text-center">
+      {{ s.grade }}
+    </td>
+
+    <td class="border border-black p-1 text-center">
+      {{ s.grade_interpretation }}
+    </td>
+
+    {% if show_teacher_on_result %}
+      <td class="border border-black p-1 text-center">
+        {{ s.teacher }}
+      </td>
+    {% endif %}
+  </tr>
       {% empty %}
       <tr>
         <td colspan="8" class="border border-black p-2 text-center">
@@ -373,7 +528,7 @@
   </table>
 
   <!-- SUMMARY -->
-  <div class="grid grid-cols-2 gap-4 mt-4 border border-black p-2 text-sm">
+  <div class="grid grid-cols-2 gap-4 mt-4 border border-black p-2 text-sm result-summary">
     <div>
       <p><strong>Total:</strong> {{ overall_total }}</p>
       <p><strong>Average:</strong> {{ avg|floatformat:2 }}</p>
@@ -403,9 +558,9 @@
   </div>
 
   <!-- COMBINED DOMAIN + LEGEND SECTION -->
-  <h2 class="font-bold mt-3 uppercase text-center border border-black py-1 text-xs">
+  <h2 class="section-heading mt-3 uppercase text-center text-xs">
     Domains & Grading Guide
-  </h2>
+</h2>
 
   <div class="border border-t-0 border-black p-2 text-[10px]">
 
@@ -413,7 +568,7 @@
 
       <!-- PSYCHOMOTOR -->
       <div>
-        <h3 class="font-bold border-b mb-1">Psychomotor</h3>
+        <h3 class="subsection-heading">Psychomotor</h3>
 
         {% if psychomotor %}
         <ul class="space-y-[2px]">
@@ -489,7 +644,7 @@
 
       <!-- AFFECTIVE -->
       <div>
-        <h3 class="font-bold border-b mb-1">Affective</h3>
+        <h3 class="subsection-heading">Affective</h3>
 
         {% if affective %}
         <ul class="space-y-[2px]">
@@ -665,7 +820,81 @@
 
 <script>
 
+// ==========================================
+// CLIENT-SIDE LOW SCORE HIGHLIGHTING
+// ==========================================
 
+document.addEventListener("DOMContentLoaded", function () {
+
+    // Maximum scores saved for this student's class
+    const caMax = Number("{{ ca_max|default:0 }}");
+    const examMax = Number("{{ exam_max|default:0 }}");
+
+    // Combined maximum score
+    const totalMax = caMax + examMax;
+
+    // Apply red styling when a score is below half
+    function highlightLowScores() {
+
+        const scoreCells = document.querySelectorAll(
+            ".score-highlight"
+        );
+
+        scoreCells.forEach(function (cell) {
+
+            const score = parseFloat(
+                cell.textContent.trim()
+            );
+
+            if (Number.isNaN(score)) {
+                return;
+            }
+
+            const scoreType = cell.dataset.scoreType;
+
+            let maximum = 0;
+
+            if (scoreType === "ca") {
+                maximum = caMax;
+            }
+
+            else if (scoreType === "exam") {
+                maximum = examMax;
+            }
+
+            else if (scoreType === "total") {
+                maximum = totalMax;
+            }
+
+            // Do not highlight if maximum is not configured
+            if (maximum <= 0) {
+                return;
+            }
+
+            // Red if the score is strictly below half
+            if (score < maximum / 2) {
+
+                cell.style.setProperty(
+                    "color",
+                    "#dc2626",
+                    "important"
+                );
+
+                cell.style.setProperty(
+                    "font-weight",
+                    "700",
+                    "important"
+                );
+
+            }
+
+        });
+
+    }
+
+    highlightLowScores();
+
+});
 
 async function downloadResultPDF() {
 

@@ -1355,31 +1355,92 @@ updateNotificationCount();
         return names[label] || 'generic';
     }
 
-    function createLink(item, popupLink) {
-        const link = document.createElement('a');
+   
+    
+/* ==========================================
+   NAVIGATION ACTIVE STATE + NEW FEATURES
+========================================== */
 
-        link.href = item[2];
-        link.className = popupLink
-            ? 'tc-role-popup-link'
-            : 'tc-role-nav-link';
+// Register newly introduced features here.
+// The date is the last day the NEW badge should appear.
+const NEW_FEATURES = {
+        // '/results/transcripts/': '2026-12-24',
+    // '/results/broadsheet/select/': '2026-12-24',
+};
 
-        const icon = document.createElement('span');
-        icon.className = popupLink
-            ? 'tc-role-popup-icon'
-            : 'tc-role-nav-icon';
+function normalizeNavPath(path) {
+    try {
+        const url = new URL(path, window.location.origin);
+        let pathname = url.pathname;
 
-        icon.appendChild(createNavIcon(getNavIconName(item[1])));
+        if (pathname.length > 1) {
+            pathname = pathname.replace(/\/+$/, '');
+        }
 
-        const label = document.createElement('span');
-        label.className = popupLink
-            ? 'tc-role-popup-label'
-            : 'tc-role-nav-label';
-        label.textContent = item[1];
-
-        link.append(icon, label);
-
-        return link;
+        return pathname;
+    } catch (error) {
+        return '';
     }
+}
+
+function isNewFeature(path) {
+    const expiry = NEW_FEATURES[path];
+
+    if (!expiry) return false;
+
+    // Keep the badge through the configured expiry date.
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+
+    const expiryDate = new Date(expiry + 'T23:59:59');
+
+    return !Number.isNaN(expiryDate.getTime()) &&
+           today <= expiryDate;
+}
+
+function createLink(item, popupLink) {
+    const link = document.createElement('a');
+
+    link.href = item[2];
+
+    link.className = popupLink
+        ? 'tc-role-popup-link'
+        : 'tc-role-nav-link';
+
+    const icon = document.createElement('span');
+
+    icon.className = popupLink
+        ? 'tc-role-popup-icon'
+        : 'tc-role-nav-icon';
+
+    icon.appendChild(
+        createNavIcon(getNavIconName(item[1]))
+    );
+
+    const label = document.createElement('span');
+
+    label.className = popupLink
+        ? 'tc-role-popup-label'
+        : 'tc-role-nav-label';
+
+    label.textContent = item[1];
+
+    link.append(icon, label);
+
+    // Mark newly introduced features.
+    const featurePath = normalizeNavPath(item[2]);
+
+    if (isNewFeature(featurePath)) {
+        const badge = document.createElement('span');
+
+        badge.className = 'tc-new-feature-badge';
+        badge.textContent = 'NEW';
+
+        link.appendChild(badge);
+    }
+
+    return link;
+}
 
     // First four role-specific links appear in the bottom bar.
     menuItems.slice(0, 4).forEach(function (item) {
@@ -1479,6 +1540,57 @@ updateNotificationCount();
 
     bottomItems.appendChild(settingsButton);
     navigation.append(popup, bottomItems);
+
+
+/* ==========================================
+   AUTOMATIC ACTIVE NAVIGATION DETECTION
+========================================== */
+
+const currentPath = normalizeNavPath(
+    window.location.pathname
+);
+
+const allNavigationLinks = Array.from(
+    navigation.querySelectorAll(
+        '.tc-role-nav-link, .tc-role-popup-link'
+    )
+);
+
+// Find the most specific matching URL.
+// This avoids a broad route incorrectly highlighting
+// a more specific page.
+let activeLink = null;
+let longestMatch = -1;
+
+allNavigationLinks.forEach(function (link) {
+
+    const linkPath = normalizeNavPath(link.getAttribute('href'));
+
+    if (!linkPath) return;
+
+    const matches =
+        currentPath === linkPath ||
+        (linkPath !== '/' && currentPath.startsWith(linkPath + '/'));
+
+    if (matches && linkPath.length > longestMatch) {
+        activeLink = link;
+        longestMatch = linkPath.length;
+    }
+
+});
+
+if (activeLink) {
+
+    activeLink.classList.add('tc-nav-active');
+    activeLink.setAttribute('aria-current', 'page');
+
+    // If the active page is inside Settings,
+    // highlight the Settings button as well.
+    if (activeLink.classList.contains('tc-role-popup-link')) {
+        settingsButton.classList.add('tc-nav-active');
+    }
+
+}
 
     // Display the new navigation.
     root.classList.add('tc-has-role-nav');

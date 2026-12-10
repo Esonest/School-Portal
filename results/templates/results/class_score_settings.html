@@ -127,7 +127,7 @@
     {{ school.name }} - Class Score Settings
   </h2>
 
-  <form method="post" class="w-full min-w-0 bg-white shadow rounded-xl p-3 sm:p-6">
+  <form method="post" id="scoreSettingsForm" class="w-full min-w-0 bg-white shadow rounded-xl p-3 sm:p-6">
     {% csrf_token %}
 
     <!-- TABLE FOR TABLETS AND DESKTOPS -->
@@ -247,4 +247,50 @@
   </form>
 </div>
 
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+
+    const form = document.getElementById("scoreSettingsForm");
+
+    if (!form) return;
+
+    const desktopWrapper = document.querySelector(
+        ".score-table-wrapper"
+    );
+
+    const mobileWrapper = document.querySelector(
+        ".score-mobile-list"
+    );
+
+    const desktopQuery = window.matchMedia("(min-width: 768px)");
+
+    function updateScoreInputs() {
+
+        const isDesktop = desktopQuery.matches;
+
+        // Only submit inputs from the visible layout.
+        desktopWrapper.querySelectorAll("input").forEach(input => {
+            input.disabled = !isDesktop;
+        });
+
+        mobileWrapper.querySelectorAll("input").forEach(input => {
+            input.disabled = isDesktop;
+        });
+    }
+
+    // Set the correct inputs when the page loads.
+    updateScoreInputs();
+
+    // Handle screen resizing.
+    if (desktopQuery.addEventListener) {
+        desktopQuery.addEventListener("change", updateScoreInputs);
+    } else {
+        desktopQuery.addListener(updateScoreInputs);
+    }
+
+    // Ensure the correct inputs are enabled before submission.
+    form.addEventListener("submit", updateScoreInputs);
+
+});
+</script>
 {% endblock %}

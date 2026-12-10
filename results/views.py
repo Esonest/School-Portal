@@ -3139,6 +3139,9 @@ def build_student_result_context(
         shared_cache[class_cache_key] = {
             "show_position": show_position,
             "show_teacher_on_result": show_teacher_on_result,
+            
+            "ca_max": score_setting.ca_max if score_setting else 0,
+            "exam_max": score_setting.exam_max if score_setting else 0,
             "position_map": position_map,
             "class_size": class_size,
             "cst_map": cst_map,
@@ -3152,6 +3155,8 @@ def build_student_result_context(
 
     show_position = class_data["show_position"]
     show_teacher_on_result = class_data["show_teacher_on_result"]
+    ca_max = class_data["ca_max"]
+    exam_max = class_data["exam_max"]
     position = class_data["position_map"].get(student.id)
     class_size_at_session = class_data["class_size"]
     cst_map = class_data["cst_map"]
@@ -3534,6 +3539,8 @@ def build_student_result_context(
         "selected_term": term,
         "exam_class": exam_class,
         "class_has_ca": class_has_ca,
+        "ca_max": ca_max,
+        "exam_max": exam_max,
         "show_teacher_on_result": show_teacher_on_result,
         "attendance_total": total_days,
         "attendance_present": present_days,
