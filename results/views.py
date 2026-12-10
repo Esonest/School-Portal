@@ -3885,17 +3885,51 @@ def build_cumulative_result_context(student, session=None, shared_cache=None):
 
   
 
+                # Get the maximum CA and examination scores for THIS term.
+        # Each term may have different score settings.
+        ca_max = term_context.get("ca_max") or 0
+        exam_max = term_context.get("exam_max") or 0
+
+        total_max = ca_max + exam_max
+
         for s in term_context.get("scores", []):
             subj_name = s["subject"]
+
+            ca_score = s.get("ca") or 0
+            exam_score = s.get("exam") or 0
+            total_score = s.get("total") or 0
+
+            # Highlight scores below 50% of their respective maximums.
+            ca_low = (
+                ca_max > 0 and ca_score < (ca_max / 2)
+            )
+
+            exam_low = (
+                exam_max > 0 and exam_score < (exam_max / 2)
+            )
+
+            total_low = (
+                total_max > 0 and total_score < (total_max / 2)
+            )
+
             subject_map[subj_name][term] = {
-                "ca": s["ca"],
-                "exam": s["exam"],
-                "total": s["total"],
+                "ca": ca_score,
+                "exam": exam_score,
+                "total": total_score,
                 "grade": s["grade"],
                 "teacher": s["teacher"],
+
+                # Preserve the maximum scores for this term.
+                "ca_max": ca_max,
+                "exam_max": exam_max,
+
+                # Precomputed highlighting flags.
+                "ca_low": ca_low,
+                "exam_low": exam_low,
+                "total_low": total_low,
             }
 
-            if s["ca"] > 0:
+            if ca_score > 0:
                 show_ca = True
 
         overall_total += sum(s["total"] for s in term_context.get("scores", []))

@@ -89,6 +89,151 @@
         z-index: 1;
     }
 
+    /* =========================================
+   SCHOOL THEME COLOURS
+========================================= */
+
+.result-watermark {
+    --school-color: #1d4ed8;
+    --school-blend: #0891b2;
+}
+
+.result-watermark[data-school-color="blue"] {
+    --school-color: #1d4ed8;
+    --school-blend: #0891b2;
+}
+
+.result-watermark[data-school-color="indigo"] {
+    --school-color: #4338ca;
+    --school-blend: #7c3aed;
+}
+
+.result-watermark[data-school-color="green"] {
+    --school-color: #15803d;
+    --school-blend: #0f766e;
+}
+
+.result-watermark[data-school-color="red"] {
+    --school-color: #b91c1c;
+    --school-blend: #c2410c;
+}
+
+.result-watermark[data-school-color="yellow"] {
+    --school-color: #a16207;
+    --school-blend: #c2410c;
+}
+
+.result-watermark[data-school-color="purple"] {
+    --school-color: #7e22ce;
+    --school-blend: #be185d;
+}
+
+.result-watermark[data-school-color="pink"] {
+    --school-color: #be185d;
+    --school-blend: #9333ea;
+}
+
+.result-watermark[data-school-color="teal"] {
+    --school-color: #0f766e;
+    --school-blend: #0369a1;
+}
+
+.result-watermark[data-school-color="gray"] {
+    --school-color: #374151;
+    --school-blend: #475569;
+}
+
+/* =========================================
+   SECTION HEADINGS
+========================================= */
+
+.section-heading {
+    background: linear-gradient(
+        90deg,
+        var(--school-color),
+        var(--school-blend)
+    );
+    color: #fff !important;
+    font-weight: bold;
+    text-transform: uppercase;
+    text-align: center;
+    padding: 7px 10px;
+    border: none !important;
+    border-radius: 5px;
+    margin-top: 15px;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+}
+
+/* =========================================
+   SUBSECTION HEADINGS
+========================================= */
+
+.subsection-heading {
+    background: linear-gradient(
+        90deg,
+        var(--school-color),
+        var(--school-blend)
+    );
+    color: #fff !important;
+    font-weight: bold;
+    text-align: center;
+    padding: 6px;
+    border-radius: 4px;
+    margin-bottom: 8px;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+}
+
+/* =========================================
+   TABLE HEADINGS
+========================================= */
+
+.result-content table thead th {
+    background: var(--school-color);
+    color: #fff;
+    font-weight: bold;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+}
+
+/* =========================================
+   SUMMARY ROW
+========================================= */
+
+.result-content tbody tr.bg-gray-200 {
+    background: #f1f5f9;
+    border-top: 2px solid var(--school-color);
+    font-weight: bold;
+}
+
+/* =========================================
+   LOW SCORES
+========================================= */
+
+.low-score {
+    color: #dc2626 !important;
+    font-weight: bold !important;
+}
+
+/* =========================================
+   THEMED BORDERS
+========================================= */
+
+.themed-heading-border {
+    border-color: var(--school-color) !important;
+}
+
+/* =========================================
+   NEXT TERM INFORMATION
+========================================= */
+
+.next-term-box {
+    border: 1px solid var(--school-color) !important;
+    border-left: 5px solid var(--school-color) !important;
+    background: #f8fafc;
+}
+
     /* ===== STAR LEGEND ===== */
     .legend-box {
         margin-top: 6px;
@@ -307,13 +452,148 @@
             padding: 6px;
         }
     }
+
+    /* =========================================
+   AUTOMATIC ONE-PAGE A4 PRINT
+========================================= */
+
+@media print {
+
+    @page {
+        size: A4 portrait;
+        margin: 5mm;
+    }
+
+    html,
+    body {
+        margin: 0 !important;
+        padding: 0 !important;
+        width: 200mm !important;
+        background: white !important;
+        overflow: visible !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+    }
+
+    button,
+    form,
+    .no-print {
+        display: none !important;
+    }
+
+    .result-watermark {
+        width: 200mm !important;
+        max-width: 200mm !important;
+        min-width: 200mm !important;
+        margin: 0 !important;
+        padding: 3mm !important;
+        border: none !important;
+        box-shadow: none !important;
+        overflow: visible !important;
+        box-sizing: border-box !important;
+
+        /* Automatically calculated by JavaScript */
+        zoom: var(--print-scale, 1);
+    }
+
+    .result-content {
+        width: 100% !important;
+        overflow: visible !important;
+    }
+
+    .section-heading {
+        margin-top: 5px !important;
+        margin-bottom: 3px !important;
+        padding: 3px 5px !important;
+        font-size: 10px !important;
+    }
+
+    .subsection-heading {
+        padding: 3px !important;
+        margin-bottom: 3px !important;
+        font-size: 9px !important;
+    }
+
+    .result-content .mt-6 { margin-top: 5px !important; }
+    .result-content .mt-4 { margin-top: 4px !important; }
+    .result-content .mt-3 { margin-top: 4px !important; }
+    .result-content .mt-2 { margin-top: 3px !important; }
+
+    .result-content .p-4,
+    .result-content .p-3,
+    .result-content .p-2 {
+        padding: 3px !important;
+    }
+
+    .result-content .gap-4 { gap: 5px !important; }
+    .result-content .gap-3 { gap: 4px !important; }
+
+    .result-content .text-2xl { font-size: 16px !important; }
+    .result-content .text-xl { font-size: 11px !important; }
+    .result-content .text-sm { font-size: 8px !important; }
+    .result-content .text-xs { font-size: 7px !important; }
+
+    .result-content table {
+        width: 100% !important;
+        table-layout: fixed !important;
+        border-collapse: collapse !important;
+    }
+
+    .result-content table th,
+    .result-content table td {
+        padding: 2px 1px !important;
+        font-size: 7px !important;
+        line-height: 1.1 !important;
+        white-space: normal !important;
+        overflow-wrap: anywhere !important;
+        min-width: 0 !important;
+    }
+
+    .result-content img.h-16 {
+        height: 35px !important;
+        width: auto !important;
+    }
+
+    .result-content img.h-20,
+    .result-content .h-20.w-20 {
+        width: 42px !important;
+        height: 42px !important;
+    }
+
+    .result-content img.h-40 {
+        width: 55px !important;
+        height: 55px !important;
+    }
+
+    .result-content img.h-12 {
+        height: 28px !important;
+        width: auto !important;
+    }
+
+    .result-content .low-score {
+        color: #dc2626 !important;
+        font-weight: bold !important;
+    }
+
+    .result-content table thead th {
+        background: var(--school-color) !important;
+        color: white !important;
+    }
+
+    .result-content tbody tr.bg-gray-200 {
+        background: #f1f5f9 !important;
+    }
+}
 </style>
 
 </head>
 
 <body class="bg-gray-100 p-4 text-black">
 
-<div class="max-w-[210mm] mx-auto bg-white border border-black p-4 result-watermark">
+<div
+    class="max-w-[210mm] mx-auto bg-white border border-black p-4 result-watermark"
+    data-school-color="{{ school.theme_color|default:'blue' }}"
+>
 <div class="result-content">
 
   <!-- HEADER (SAME AS TERMLY) -->
@@ -321,7 +601,12 @@
     {% if school.logo %}
       <img src="{{ school.logo.url }}" class="h-16 mx-auto mb-1"/>
     {% endif %}
-    <h1 class="text-2xl font-bold text-{{ school.theme_color }}-600">{{ school.name }}</h1>
+    <h1
+    class="text-2xl font-bold"
+    style="color: var(--school-color);"
+>
+    {{ school.name }}
+</h1>
     <p class="italic text-sm"><strong>{{ school.motto }}</strong></p>
     <p class="text-xs">{{ school.address }}</p>
   </div>
@@ -382,7 +667,7 @@
     <button
         type="button"
         class="bg-black text-white px-4 py-2 rounded shadow"
-        onclick="window.print();"
+        onclick="printCumulativeA4();"
     >
         Print
     </button>
@@ -391,9 +676,9 @@
 
 
   <!-- CUMULATIVE PERFORMANCE -->
-  <h2 class="font-bold mt-4 uppercase text-center border border-black py-1">
+  <h2 class="section-heading">
     Cumulative Academic Performance
-  </h2>
+</h2>
 
   <table class="w-full border border-black border-collapse mt-2 text-center">
     <thead>
@@ -428,14 +713,27 @@
       <tr>
         <td class="border border-black p-1 text-left font-medium">{{ subject }}</td>
 
-        {% for term in terms %}
+                {% for term in terms %}
           {% with tdata=data|get_item:term %}
+
             {% if show_ca %}
-              <td class="border border-black p-1">{{ tdata.ca|default:"0" }}</td>
+              <td class="border border-black p-1 {% if tdata.ca_low %}low-score{% endif %}">
+                {{ tdata.ca|default:"0" }}
+              </td>
             {% endif %}
-            <td class="border border-black p-1">{{ tdata.exam }}</td>
-            <td class="border border-black p-1 font-semibold">{{ tdata.total }}</td>
-            <td class="border border-black p-1">{{ tdata.grade }}</td>
+
+            <td class="border border-black p-1 {% if tdata.exam_low %}low-score{% endif %}">
+              {{ tdata.exam|default:"0" }}
+            </td>
+
+            <td class="border border-black p-1 font-semibold {% if tdata.total_low %}low-score{% endif %}">
+              {{ tdata.total|default:"0" }}
+            </td>
+
+            <td class="border border-black p-1">
+              {{ tdata.grade }}
+            </td>
+
           {% endwith %}
         {% endfor %}
 
@@ -472,13 +770,13 @@
   </table>
 
   <!-- PSYCHOMOTOR & AFFECTIVE (UNCHANGED LOGIC) -->
-  <h2 class="font-bold mt-4 uppercase text-center border border-black py-1">
+ <h2 class="section-heading">
     Psychomotor & Affective Domain
-  </h2>
+</h2>
 
   <div class="grid grid-cols-2 gap-4 mt-2 border border-black p-3 text-xs">
     <div>
-      <p class="font-semibold mb-2">Psychomotor</p>
+      <p class="subsection-heading">Psychomotor</p>
       <ul class="space-y-1">
         {% for skill, value in psychomotor.items %}
           <li class="flex justify-between">
@@ -494,7 +792,7 @@
     </div>
 
     <div>
-      <p class="font-semibold mb-2">Affective</p>
+      <p class="subsection-heading">Affective</p>
       <ul class="space-y-1">
         {% for skill, value in affective.items %}
           <li class="flex justify-between">
@@ -517,9 +815,9 @@
 
       <!-- DOMAIN LEGEND -->
       <div>
-        <h3 class="font-bold uppercase border-b border-black mb-1 pb-1">
-          Domain Legend
-        </h3>
+        <h3 class="font-bold uppercase border-b mb-1 pb-1 themed-heading-border">
+    Domain Legend
+</h3>
 
         <div class="space-y-1">
 
@@ -553,9 +851,9 @@
 
       <!-- GRADING KEY -->
       <div>
-        <h3 class="font-bold uppercase border-b border-black mb-1 pb-1">
-          Grading Key
-        </h3>
+        <h3 class="font-bold uppercase border-b mb-1 pb-1 themed-heading-border">
+    Grading Key
+</h3>
 
         <table class="w-full border border-black border-collapse text-[11px]">
           <thead>
@@ -598,9 +896,9 @@
   </div>
 
   <!-- CUMULATIVE ATTENDANCE -->
-  <h2 class="font-bold mt-3 uppercase text-center border border-black py-1 text-xs">
+ <h2 class="section-heading text-xs">
     Attendance Summary
-  </h2>
+</h2>
 
   <div class="mt-2 border border-black px-2 py-1 text-xs flex flex-wrap justify-between gap-2">
 
@@ -657,8 +955,8 @@
   </div>
 
   <!-- NEXT TERM INFORMATION -->
-  <div class="mt-4 border border-black p-2 text-sm">
-    <p class="text-xl font-bold text-{{ school.theme_color }}-600">
+  <div class="mt-4 p-2 text-sm next-term-box">
+    <p class="text-xl font-bold" style="color: var(--school-color);">
       <strong>Next Term Begins On:</strong>
       <span class="ml-1">{{ next_term_begins|date:"l, jS F Y"|default:"________________" }}</span>
     </p>
@@ -688,6 +986,55 @@
 
 
 <script>
+
+  function printCumulativeA4() {
+
+    const result = document.querySelector(".result-watermark");
+
+    if (!result) {
+        alert("Cumulative result could not be found.");
+        return;
+    }
+
+    result.style.removeProperty("--print-scale");
+
+    // Allow the layout to settle before measuring.
+    void result.offsetHeight;
+
+    // A4 printable height: 287mm at 96 DPI.
+    const printableHeight = 287 * (96 / 25.4);
+
+    // Measure the complete result.
+    const actualHeight = result.scrollHeight;
+
+    if (!actualHeight) {
+        alert("Unable to measure the cumulative result.");
+        return;
+    }
+
+    // Scale up short results and shrink longer results.
+    const scale = printableHeight / actualHeight;
+
+    // Keep scaling within reasonable limits.
+    const finalScale = Math.max(
+        0.5,
+        Math.min(2, scale)
+    );
+
+    result.style.setProperty(
+        "--print-scale",
+        finalScale.toFixed(4)
+    );
+
+    window.print();
+
+    window.addEventListener("afterprint", function restorePrint() {
+
+        result.style.removeProperty("--print-scale");
+
+    }, { once: true });
+
+}
 
 async function downloadCumulativePDF() {
 
