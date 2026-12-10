@@ -1358,44 +1358,16 @@ updateNotificationCount();
    
     
 /* ==========================================
-   NAVIGATION ACTIVE STATE + NEW FEATURES
+   NAVIGATION ACTIVE STATE
 ========================================== */
-
-// Register newly introduced features here.
-// The date is the last day the NEW badge should appear.
-const NEW_FEATURES = {
-        // '/results/transcripts/': '2026-12-24',
-    // '/results/broadsheet/select/': '2026-12-24',
-};
 
 function normalizeNavPath(path) {
     try {
         const url = new URL(path, window.location.origin);
-        let pathname = url.pathname;
-
-        if (pathname.length > 1) {
-            pathname = pathname.replace(/\/+$/, '');
-        }
-
-        return pathname;
+        return url.pathname.replace(/\/+$/, '') || '/';
     } catch (error) {
         return '';
     }
-}
-
-function isNewFeature(path) {
-    const expiry = NEW_FEATURES[path];
-
-    if (!expiry) return false;
-
-    // Keep the badge through the configured expiry date.
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-
-    const expiryDate = new Date(expiry + 'T23:59:59');
-
-    return !Number.isNaN(expiryDate.getTime()) &&
-           today <= expiryDate;
 }
 
 function createLink(item, popupLink) {
@@ -1427,19 +1399,7 @@ function createLink(item, popupLink) {
 
     link.append(icon, label);
 
-    // Mark newly introduced features.
-    const featurePath = normalizeNavPath(item[2]);
-
-    if (isNewFeature(featurePath)) {
-        const badge = document.createElement('span');
-
-        badge.className = 'tc-new-feature-badge';
-        badge.textContent = 'NEW';
-
-        link.appendChild(badge);
-    }
-
-    return link;
+       return link;
 }
 
     // First four role-specific links appear in the bottom bar.

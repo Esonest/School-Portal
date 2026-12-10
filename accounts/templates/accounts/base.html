@@ -511,6 +511,19 @@ html.techcenter-android-app body > footer {
 }
 
 
+.tc-global-new-badge {
+    display: inline-block;
+    margin-left: 6px;
+    padding: 2px 7px;
+    border-radius: 20px;
+    background: #dc2626;
+    color: white;
+    font-size: 9px;
+    font-weight: 800;
+    line-height: 1.5;
+    vertical-align: middle;
+}
+
 /* =========================================
    LOGIN PAGE: FIT NAVBAR, CONTENT AND FOOTER
 ========================================= */
@@ -792,6 +805,69 @@ resetTimers();
     document.body.appendChild(script);
 })();
 </script>
+
+
+<script>
+(function () {
+    'use strict';
+
+    const NEW_FEATURES = [
+        { path: '/results/transcripts/', expiry: '2026-12-27' },
+        { path: '/results/broadsheet/select/', expiry: '2026-12-27' }
+    ];
+
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+
+    function normalize(path) {
+        return path.replace(/\/+$/, '') || '/';
+    }
+
+    function isNew(path) {
+        return NEW_FEATURES.some(function (feature) {
+            const featurePath = normalize(feature.path);
+            const expiry = new Date(feature.expiry + 'T23:59:59');
+
+            return (
+                (path === featurePath || path.startsWith(featurePath + '/')) &&
+                !isNaN(expiry.getTime()) &&
+                today <= expiry
+            );
+        });
+    }
+
+    function addBadges() {
+        document.querySelectorAll('a[href]').forEach(function (link) {
+            if (link.querySelector('.tc-global-new-badge')) return;
+
+            let url;
+
+            try {
+                url = new URL(link.href, location.origin);
+            } catch (e) {
+                return;
+            }
+
+            if (url.origin !== location.origin) return;
+
+            if (!isNew(normalize(url.pathname))) return;
+
+            const badge = document.createElement('span');
+            badge.className = 'tc-global-new-badge';
+            badge.textContent = 'NEW';
+
+            link.appendChild(badge);
+        });
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', addBadges);
+    } else {
+        addBadges();
+    }
+})();
+</script>
+
 
 
 </body>
