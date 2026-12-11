@@ -5168,13 +5168,13 @@ def bulk_class_results_view(request, school_id, class_id):
         results.append(ctx)
 
     # Preserve the original bulk ranking behaviour.
+    # Sort students by overall performance for display.
+# Do not overwrite the arm position calculated by
+# build_student_result_context().
     results.sort(
         key=lambda x: x.get("overall_total", 0),
         reverse=True
     )
-
-    for position, result in enumerate(results, 1):
-        result["position"] = position
 
     return render(
         request,
@@ -5399,13 +5399,12 @@ def bulk_class_cumulative_results_view(request, school_id, class_id):
         results.append(ctx)
 
 
-    # SORT BY PERFORMANCE
-    results.sort(key=lambda x: x.get("overall_total", 0), reverse=True)
-
-    # ASSIGN POSITIONS (PER CLASS)
-    for i, r in enumerate(results, 1):
-        r["position"] = i
-        # ❌ DO NOT override class_size
+    # SORT BY PERFORMANCE FOR DISPLAY
+# Preserve the positions calculated by build_cumulative_result_context().
+    results.sort(
+        key=lambda x: x.get("overall_total", 0),
+        reverse=True
+    )
 
     return render(request, "results/bulk_cumulative_result.html", {
         "school": school,

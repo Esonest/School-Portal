@@ -503,7 +503,7 @@
 
 {% if r.show_overall_position %}
     <p>
-        <strong>Combined Class Size:</strong>
+        <strong>Overall Class Size:</strong>
         {{ r.combined_class_size }}
     </p>
 {% endif %}
@@ -638,7 +638,7 @@
 
             {% if r.show_combined_average and r.combined_class_average != None %}
                 <p>
-                    <strong>Combined Class Average:</strong>
+                    <strong>Overall Class Average:</strong>
                     {{ r.combined_class_average|floatformat:2 }}
                 </p>
             {% endif %}
