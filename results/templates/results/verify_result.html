@@ -29,6 +29,21 @@
     }
     .result-container { position: relative; z-index: 1; }
 
+    /* RESULT SUMMARY */
+.result-summary {
+    border-top: 3px solid #2563eb;
+    border-bottom: 3px solid #7c3aed;
+    background: #f8fafc;
+}
+
+.result-summary h3 {
+    color: #1e40af;
+}
+
+.result-summary p {
+    line-height: 1.6;
+}
+
     @media print {
       body { -webkit-print-color-adjust: exact; margin: 0; }
       .no-print { display: none !important; }
@@ -77,6 +92,17 @@
         <p class="text-sm font-semibold">{{ student.user.get_full_name }}</p>
         <p class="text-sm">Admission No: {{ student.admission_no }}</p>
         <p class="text-sm">{{ exam_class }}</p>
+        {% if show_arm_position %}
+    <p class="text-xs text-gray-600">
+        Arm Class Size: {{ class_size }}
+    </p>
+{% endif %}
+
+{% if show_overall_position %}
+    <p class="text-xs text-gray-600">
+        Combined Class Size: {{ combined_class_size }}
+    </p>
+{% endif %}
         <p class="text-sm">{% if is_cumulative %}Cumulative{% else %}Term: {{ selected_term }}{% endif %} • Session: {{ selected_session }}</p>
         {% if student_photo_url %}
           <img src="{{ student_photo_url }}" alt="Student Photo" class="h-20 w-20 md:h-24 md:w-24 rounded object-cover border mt-2">
@@ -173,17 +199,67 @@
       </table>
     </div>
 
-    <!-- Summary & Psychomotor/Affective -->
-    <div class="mt-6 grid md:grid-cols-2 gap-4">
-      <div class="summary-card">
-        <p><strong>Total:</strong> {{ overall_total }}</p>
-        <p><strong>Average:</strong> {{ avg_total|floatformat:2 }}</p>
-       {% if show_position and position %}
-      <p><strong>Position:</strong> {{ position }} of {{ class_size }}</p>
-      {% endif %}
-        {% if best_subject %}<p><strong>Best Subject:</strong> {{ best_subject }}</p>{% endif %}
-        {% if weak_subject %}<p><strong>Weakest Subject:</strong> {{ weak_subject }}</p>{% endif %}
-      </div>
+   
+<!-- SUMMARY & PSYCHOMOTOR/AFFECTIVE -->
+<div class="mt-6 grid md:grid-cols-2 gap-4">
+
+    <!-- RESULT SUMMARY -->
+    <div class="summary-card result-summary">
+
+        <h3 class="font-bold uppercase text-sm border-b pb-2 mb-2">
+            Academic Performance Summary
+        </h3>
+
+        <div class="space-y-2">
+
+            <p>
+                <strong>Total Score:</strong>
+                {{ overall_total }}
+            </p>
+
+            <p>
+                <strong>Average:</strong>
+                {{ avg_total|floatformat:2 }}
+            </p>
+
+            {% if show_position and show_arm_position and position %}
+                <p>
+                    <strong>Position in Arm:</strong>
+                    {{ position }} of {{ class_size }}
+                </p>
+            {% endif %}
+
+            {% if show_overall_position and combined_position %}
+                <p>
+                    <strong>Overall Position:</strong>
+                    {{ combined_position }} of {{ combined_class_size }}
+                </p>
+            {% endif %}
+
+            {% if show_combined_average and combined_class_average != None %}
+                <p>
+                    <strong>Combined Class Average:</strong>
+                    {{ combined_class_average|floatformat:2 }}
+                </p>
+            {% endif %}
+
+            {% if best_subject %}
+                <p>
+                    <strong>Best Subject:</strong>
+                    {{ best_subject }}
+                </p>
+            {% endif %}
+
+            {% if weak_subject %}
+                <p>
+                    <strong>Weakest Subject:</strong>
+                    {{ weak_subject }}
+                </p>
+            {% endif %}
+
+        </div>
+    </div>
+
 
       <div class="space-y-4">
         <div class="psych-card">

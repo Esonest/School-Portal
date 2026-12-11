@@ -1,5 +1,7 @@
 from django.db import models
 from django.conf import settings
+
+from django.db import models
 from django.utils import timezone
 from accounts.models import School
 import uuid
@@ -7,16 +9,19 @@ import uuid
 
 class SchoolClass(models.Model):
     name = models.CharField(max_length=100)
+
     school = models.ForeignKey(
         School,
         on_delete=models.CASCADE,
         related_name="classes"
     )
+
     show_teacher_on_result = models.BooleanField(
         default=True,
         verbose_name="Show subject teacher names on result sheets",
         help_text="Controls whether subject teacher names appear on results for this class."
     )
+
     class_teacher = models.ForeignKey(
         'accounts.Teacher',
         on_delete=models.SET_NULL,
@@ -25,12 +30,38 @@ class SchoolClass(models.Model):
         related_name='class_teacher_classes'
     )
 
+    # Class arm combination settings
+    combine_arms = models.BooleanField(
+        default=False,
+        verbose_name="Combine class arms",
+        help_text=(
+            "Enable combined class ranking and averages "
+            "for this class and other arms of the same class level."
+        )
+    )
+
+    show_arm_position = models.BooleanField(
+        default=True,
+        verbose_name="Show individual arm position"
+    )
+
+    show_overall_position = models.BooleanField(
+        default=True,
+        verbose_name="Show combined class position"
+    )
+
+    show_combined_average = models.BooleanField(
+        default=True,
+        verbose_name="Show combined class average"
+    )
+
     class Meta:
         unique_together = ('name', 'school')
         verbose_name_plural = "Classes"
 
     def __str__(self):
         return f"{self.name} - {self.school.name}"
+
 
 # students/models.py
 from django.db import models

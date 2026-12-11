@@ -333,15 +333,21 @@ class TeacherImportForm(forms.Form):
 
 
 
+
 class SchoolClassForm(forms.ModelForm):
 
     class Meta:
         model = SchoolClass
+
         fields = [
             "name",
             "school",
             "class_teacher",
             "show_teacher_on_result",
+            "combine_arms",
+            "show_arm_position",
+            "show_overall_position",
+            "show_combined_average",
         ]
 
         widgets = {
@@ -358,21 +364,38 @@ class SchoolClassForm(forms.ModelForm):
                 "class": "form-select w-full border rounded p-2",
             }),
 
-            "show_teacher_on_result": forms.CheckboxInput(attrs={
-                "class": "sr-only",
-            }),
+            "show_teacher_on_result": forms.CheckboxInput(
+                attrs={"class": "sr-only"}
+            ),
+
+            "combine_arms": forms.CheckboxInput(
+                attrs={"class": "sr-only"}
+            ),
+
+            "show_arm_position": forms.CheckboxInput(
+                attrs={"class": "sr-only"}
+            ),
+
+            "show_overall_position": forms.CheckboxInput(
+                attrs={"class": "sr-only"}
+            ),
+
+            "show_combined_average": forms.CheckboxInput(
+                attrs={"class": "sr-only"}
+            ),
         }
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
 
-    # No teachers until the school is identified.
         self.fields["class_teacher"].queryset = Teacher.objects.none()
 
         school_id = None
 
         if self.is_bound:
-            school_id = self.data.get(self.add_prefix("school"))
+            school_id = self.data.get(
+                self.add_prefix("school")
+            )
         elif self.instance and self.instance.pk:
             school_id = self.instance.school_id
         else:
@@ -382,11 +405,19 @@ class SchoolClassForm(forms.ModelForm):
             school_id = school_id.pk
 
         if school_id:
-            self.fields["class_teacher"].queryset = Teacher.objects.filter(
-                school_id=school_id,
-                user__is_deleted=False,
-                user__is_active=True,
-            ).select_related("user").order_by("user__first_name", "user__last_name")
+            self.fields["class_teacher"].queryset = (
+                Teacher.objects.filter(
+                    school_id=school_id,
+                    user__is_deleted=False,
+                    user__is_active=True,
+                )
+                .select_related("user")
+                .order_by(
+                    "user__first_name",
+                    "user__last_name"
+                )
+            )
+
 
 
 class SubjectForm(forms.ModelForm):

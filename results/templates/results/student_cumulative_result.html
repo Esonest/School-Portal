@@ -622,6 +622,12 @@
     <div class="space-y-1">
       <p><strong>Session:</strong> {{ selected_session }}</p>
       <p><strong>Class Size:</strong> {{ class_size }}</p>
+      {% if show_overall_position %}
+  <p>
+    <strong>Combined Class Size:</strong>
+    {{ combined_class_size }}
+  </p>
+{% endif %}
     </div>
 
     <div class="text-right">
@@ -749,23 +755,44 @@
       </tr>
       {% endfor %}
 
-      <!-- SUMMARY -->
+      
+      <!-- CUMULATIVE SUMMARY -->
       <tr class="bg-gray-200 font-semibold">
         <td class="border border-black p-1 text-left">Summary</td>
+
         {% for term in terms %}
-          <td class="border border-black p-1" colspan="{% if show_ca %}4{% else %}3{% endif %}"></td>
+          <td class="border border-black p-1"
+              colspan="{% if show_ca %}4{% else %}3{% endif %}">
+          </td>
         {% endfor %}
-        <td class="border border-black p-1">{{ avg_total|floatformat:2 }}</td>
-        <td class="border border-black p-1">{{ overall_avg_grade }}</td>
+
         <td class="border border-black p-1">
+          {{ avg_total|floatformat:2 }}
+        </td>
+
+        <td class="border border-black p-1">
+          {{ overall_avg_grade }}
+        </td>
+
+        <td class="border border-black p-1 text-left text-[10px]">
           <div>Total: {{ overall_total }}</div>
-          <div>Best: {{ best_subject }}</div>
-          <div>Weak: {{ weak_subject }}</div>
-          {% if show_position and position %}
-            <div>>Position:</strong> {{ position }} of {{ class_size }}</div>
+          <div>Best: {{ best_subject|default:"-" }}</div>
+          <div>Weak: {{ weak_subject|default:"-" }}</div>
+
+          {% if show_position and show_arm_position and position %}
+            <div>Position in Arm: {{ position }} of {{ class_size }}</div>
+          {% endif %}
+
+          {% if show_overall_position and combined_position %}
+            <div>Overall Position: {{ combined_position }} of {{ combined_class_size }}</div>
+          {% endif %}
+
+          {% if show_combined_average and combined_class_average != None %}
+            <div>Combined Class Average: {{ combined_class_average|floatformat:2 }}</div>
           {% endif %}
         </td>
       </tr>
+
     </tbody>
   </table>
 

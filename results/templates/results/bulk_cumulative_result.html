@@ -494,7 +494,19 @@
 
     <div class="space-y-1">
       <p><strong>Session:</strong> {{ r.selected_session }}</p>
-      <p><strong>Class Size:</strong> {{ r.class_size }}</p>
+      {% if r.show_arm_position %}
+    <p>
+        <strong>Arm Class Size:</strong>
+        {{ r.class_size }}
+    </p>
+{% endif %}
+
+{% if r.show_overall_position %}
+    <p>
+        <strong>Combined Class Size:</strong>
+        {{ r.combined_class_size }}
+    </p>
+{% endif %}
     </div>
 
     <div class="text-right">
@@ -583,37 +595,80 @@
 </tr>
 {% endfor %}
 
+
 <tr class="bg-gray-200 font-semibold">
 
-  <td class="border border-black p-1 text-left text-xs">
-    Summary
-    <div class="font-normal mt-1">
-      <div>Total: {{ r.overall_total }}</div>
-      <div>Best: {{ r.best_subject }}</div>
-      <div>Weak: {{ r.weak_subject }}</div>
-      <div>Position: {{ r.position }} / {{ r.class_size }}</div>
-    </div>
-  </td>
+    <!-- SUMMARY LABEL AND PERFORMANCE DETAILS -->
+    <td class="border border-black p-2 text-left text-xs align-top">
+        <div class="font-bold uppercase mb-2">Overall Summary</div>
 
-  {% for term in r.terms %}
-    <td class="border border-black p-1"
-        colspan="{% if r.show_ca %}4{% else %}3{% endif %}">
+        <div class="space-y-1 font-normal">
+            <p>
+                <strong>Total Score:</strong>
+                {{ r.overall_total }}
+            </p>
+
+            {% if r.show_position and r.show_arm_position and r.position %}
+                <p>
+                    <strong>Position in Arm:</strong>
+                    {{ r.position }} of {{ r.class_size }}
+                </p>
+            {% endif %}
+
+            {% if r.show_overall_position and r.combined_position %}
+                <p>
+                    <strong>Overall Position:</strong>
+                    {{ r.combined_position }} of {{ r.combined_class_size }}
+                </p>
+            {% endif %}
+
+            {% if r.best_subject %}
+                <p>
+                    <strong>Best Subject:</strong>
+                    {{ r.best_subject }}
+                </p>
+            {% endif %}
+
+            {% if r.weak_subject %}
+                <p>
+                    <strong>Weakest Subject:</strong>
+                    {{ r.weak_subject }}
+                </p>
+            {% endif %}
+
+            {% if r.show_combined_average and r.combined_class_average != None %}
+                <p>
+                    <strong>Combined Class Average:</strong>
+                    {{ r.combined_class_average|floatformat:2 }}
+                </p>
+            {% endif %}
+        </div>
     </td>
-  {% endfor %}
 
-  <td class="border border-black p-1">
-    {{ r.avg_total|floatformat:2 }}
-  </td>
+    <!-- TERM COLUMNS -->
+    {% for term in r.terms %}
+        <td class="border border-black p-1"
+            colspan="{% if r.show_ca %}4{% else %}3{% endif %}">
+        </td>
+    {% endfor %}
 
-  <td class="border border-black p-1">
-    {{ r.overall_avg_grade }}
-  </td>
+    <!-- STUDENT CUMULATIVE AVERAGE -->
+    <td class="border border-black p-1 text-center">
+        {{ r.avg_total|floatformat:2 }}
+    </td>
 
-  {% if r.show_teacher_on_result %}
-    <td class="border border-black p-1"></td>
-  {% endif %}
+    <!-- OVERALL GRADE -->
+    <td class="border border-black p-1 text-center">
+        {{ r.overall_avg_grade }}
+    </td>
+
+    <!-- TEACHER COLUMN -->
+    {% if r.show_teacher_on_result %}
+        <td class="border border-black p-1"></td>
+    {% endif %}
 
 </tr>
+
 
     </tbody>
   </table>

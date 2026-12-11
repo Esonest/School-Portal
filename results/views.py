@@ -2956,6 +2956,50 @@ from collections import defaultdict
 
 from django.db.models import Sum, F, Q, Count
 
+import re
+
+
+def get_class_arm_base(class_name):
+    """
+    Extract the common class name from an arm.
+
+    Examples:
+        JSS2A       -> JSS2
+        JSS 2 A     -> JSS2
+        SS3 Orange  -> SS3
+        SS3 Blue    -> SS3
+        SS 3 Gold   -> SS3
+
+    Returns None if the class name cannot be
+    confidently identified as an arm.
+    """
+
+    if not class_name:
+        return None
+
+    name = str(class_name).strip().upper()
+
+    match = re.match(
+        r"^(.*?\d+)\s*([A-Z][A-Z0-9_-]*)$",
+        name
+    )
+
+    if not match:
+        return None
+
+    base_name = re.sub(
+        r"[^A-Z0-9]",
+        "",
+        match.group(1)
+    )
+
+    arm_name = match.group(2)
+
+    if not base_name or not arm_name:
+        return None
+
+    return base_name
+
 
 def build_student_result_context(
     student,
@@ -3068,6 +3112,140 @@ def build_student_result_context(
             .count()
         )
 
+                # ---------------------------------------------
+        # Combined class-arm ranking and average
+        # ---------------------------------------------
+
+        combine_arms = getattr(
+            exam_class,
+            "combine_arms",
+            False
+        )
+
+        show_arm_position = getattr(
+            exam_class,
+            "show_arm_position",
+            True
+        )
+
+        show_overall_position = (
+            combine_arms
+            and getattr(exam_class, "show_overall_position", True)
+        )
+
+        show_combined_average = (
+            combine_arms
+            and getattr(exam_class, "show_combined_average", True)
+        )
+
+        combined_position_map = {}
+        combined_class_size = 0
+        combined_class_average = None
+
+        if combine_arms and exam_class:
+
+            base_class = get_class_arm_base(exam_class.name)
+
+            # Always include the student's own class.
+            # This also handles classes without arm names,
+            # such as JSS2, SS1 or Primary 5.
+            matching_arm_ids = [exam_class.id]
+
+            # Find sibling arms only when a common base
+            # class can be identified.
+            if base_class:
+
+                school_classes = SchoolClass.objects.filter(
+                    school=school
+                ).only("id", "name")
+
+                matching_arm_ids = list({
+                    cls.id
+                    for cls in school_classes
+                    if get_class_arm_base(cls.name) == base_class
+                })
+
+                # Safety: never exclude the student's own class.
+                if exam_class.id not in matching_arm_ids:
+                    matching_arm_ids.append(exam_class.id)
+
+            combined_cache_key = (
+                "combined_arms",
+                school.id,
+                base_class or f"class_{exam_class.id}",
+                term,
+                session,
+            )
+
+            if combined_cache_key not in shared_cache:
+
+                # Get scores from the current class and all
+                # matching sibling arms.
+                combined_rows = list(
+                    Score.objects.filter(
+                        term=term,
+                        session=session,
+                        school_class_id__in=matching_arm_ids,
+                    )
+                    .filter(Q(ca__gt=0) | Q(exam__gt=0))
+                    .values("student")
+                    .annotate(
+                        total=Sum(F("ca") + F("exam")),
+                        subject_count=Count("id"),
+                    )
+                )
+
+                # Rank students across all matching arms.
+                combined_ranking = sorted(
+                    combined_rows,
+                    key=lambda x: x["total"] or 0,
+                    reverse=True,
+                )
+
+                combined_position_map = {
+                    row["student"]: index
+                    for index, row in enumerate(
+                        combined_ranking,
+                        start=1,
+                    )
+                }
+
+                # Count distinct students with recorded scores.
+                combined_class_size = len(combined_ranking)
+
+                # Calculate the average of individual student
+                # averages across all matching arms.
+                student_averages = [
+                    (row["total"] or 0) / row["subject_count"]
+                    for row in combined_rows
+                    if row["subject_count"]
+                ]
+
+                combined_class_average = (
+                    sum(student_averages) / len(student_averages)
+                    if student_averages else None
+                )
+
+                shared_cache[combined_cache_key] = {
+                    "position_map": combined_position_map,
+                    "class_size": combined_class_size,
+                    "class_average": (
+                        round(combined_class_average, 2)
+                        if combined_class_average is not None
+                        else None
+                    ),
+                }
+            
+            combined_data = shared_cache[combined_cache_key]
+
+            combined_position_map = combined_data["position_map"]
+            combined_class_size = combined_data["class_size"]
+            combined_class_average = combined_data["class_average"]
+
+        # ---------------------------------------------
+        # End combined class-arm calculations
+        # ---------------------------------------------
+
         # ---------------------------------------------
         # Subject teacher assignments
         # ---------------------------------------------
@@ -3139,6 +3317,13 @@ def build_student_result_context(
         shared_cache[class_cache_key] = {
             "show_position": show_position,
             "show_teacher_on_result": show_teacher_on_result,
+
+            "show_arm_position": show_arm_position,
+            "show_overall_position": show_overall_position,
+            "show_combined_average": show_combined_average,
+            "combined_position_map": combined_position_map,
+            "combined_class_size": combined_class_size,
+            "combined_class_average": combined_class_average,
             
             "ca_max": score_setting.ca_max if score_setting else 0,
             "exam_max": score_setting.exam_max if score_setting else 0,
@@ -3152,6 +3337,16 @@ def build_student_result_context(
         }
 
     class_data = shared_cache[class_cache_key]
+    show_arm_position = class_data["show_arm_position"]
+    show_overall_position = class_data["show_overall_position"]
+    show_combined_average = class_data["show_combined_average"]
+
+    combined_position = class_data[
+        "combined_position_map"
+    ].get(student.id)
+
+    combined_class_size = class_data["combined_class_size"]
+    combined_class_average = class_data["combined_class_average"]
 
     show_position = class_data["show_position"]
     show_teacher_on_result = class_data["show_teacher_on_result"]
@@ -3195,6 +3390,7 @@ def build_student_result_context(
         )
         .filter(Q(ca__gt=0) | Q(exam__gt=0))
         .select_related("subject", "school")
+        .order_by("subject__name")
     )
 
     scores = []
@@ -3499,6 +3695,14 @@ def build_student_result_context(
         "avg": avg,
         "position": position,
         "show_position": show_position,
+        "show_arm_position": show_arm_position,
+
+        "show_overall_position": show_overall_position,
+        "combined_position": combined_position,
+        "combined_class_size": combined_class_size,
+
+        "show_combined_average": show_combined_average,
+        "combined_class_average": combined_class_average,
         "class_size": class_size_at_session,
         "best_subject": best_subject,
         "least_subject": least_subject,
@@ -3807,13 +4011,31 @@ def build_cumulative_result_context(student, session=None, shared_cache=None):
             "promotion_history": promotion_history,
             "exam_class": student.school_class,
             "is_cumulative": True,
+            "show_position": True,
+            "show_arm_position": True,
+            "show_overall_position": False,
+            "combined_position": None,
+            "combined_class_size": 0,
+            "show_combined_average": False,
+            "combined_class_average": None,
         }
 
     # ---------- COLLECT TERM RESULTS ----------
     last_term_context = None
     exam_class = None
     class_size_at_session = 0
-    position = None 
+    position = None
+
+    show_position = True
+    show_arm_position = True
+    show_overall_position = False
+    show_combined_average = False
+
+    combined_position = None
+    combined_class_size = 0
+    combined_class_average = None
+    show_teacher_on_result = True
+    grade_legend = []
 
     attendance_map = {
         "First": {"total": 0, "present": 0, "percent": 0},
@@ -3867,10 +4089,7 @@ def build_cumulative_result_context(student, session=None, shared_cache=None):
                 (attendance_overall_present / attendance_overall_total) * 100, 1
             )
         
-        grade_legend = GradeSetting.objects.filter(
-            school=school,
-            SchoolClass=exam_class
-        ).order_by("-min_score") 
+        
         # ✅ THIS IS WHERE IT GOES
         if term_context.get("scores"):
             last_term_context = term_context
@@ -3882,6 +4101,7 @@ def build_cumulative_result_context(student, session=None, shared_cache=None):
             )
             class_size_at_session = term_context["class_size"]
             position = term_context["position"]
+            show_position = term_context.get("show_position", True)
 
   
 
@@ -3972,6 +4192,231 @@ def build_cumulative_result_context(student, session=None, shared_cache=None):
 
     avg_total = overall_total / total_subject_count if total_subject_count else 0
     overall_avg_grade = grade_from_score_dynamic(avg_total, student.school)
+
+
+
+    # -------------------------------------------------
+    # CUMULATIVE ARM POSITION AND COMBINED POSITION
+    # -------------------------------------------------
+
+    if exam_class:
+
+        combine_arms = getattr(
+            exam_class,
+            "combine_arms",
+            False
+        )
+
+        show_arm_position = getattr(
+            exam_class,
+            "show_arm_position",
+            True
+        )
+
+        show_overall_position = (
+            combine_arms
+            and getattr(
+                exam_class,
+                "show_overall_position",
+                True
+            )
+        )
+
+        show_combined_average = (
+            combine_arms
+            and getattr(
+                exam_class,
+                "show_combined_average",
+                True
+            )
+        )
+
+        base_class = get_class_arm_base(exam_class.name)
+
+        # If the class name cannot be identified confidently,
+        # do not combine it with another class.
+        matching_arm_ids = [exam_class.id]
+
+        if combine_arms and base_class:
+
+            matching_arm_ids = [
+                cls.id
+                for cls in SchoolClass.objects.filter(
+                    school=school
+                ).only("id", "name")
+                if get_class_arm_base(cls.name) == base_class
+            ]
+
+            if exam_class.id not in matching_arm_ids:
+                matching_arm_ids.append(exam_class.id)
+
+        # Cache cumulative rankings for this class group.
+        cumulative_cache_key = (
+            "cumulative_arm_rankings",
+            school.id,
+            exam_class.id,
+            tuple(sorted(matching_arm_ids)),
+            current_session,
+            tuple(TERM_MAP.values()),
+        )
+
+        if cumulative_cache_key not in shared_cache:
+
+            # Retrieve cumulative totals grouped by student
+            # and class arm, using all three terms.
+            cumulative_rows = list(
+                Score.objects.filter(
+                    session=current_session,
+                    term__in=TERM_MAP.values(),
+                    school_class_id__in=matching_arm_ids,
+                )
+                .values("student", "school_class")
+                .annotate(
+                    total=Sum(F("ca") + F("exam")),
+                    subject_count=Count("id"),
+                )
+            )
+
+            # Build cumulative totals for each student.
+            student_totals = defaultdict(float)
+            student_counts = defaultdict(int)
+
+            arm_student_totals = defaultdict(float)
+            arm_student_counts = defaultdict(int)
+
+            for row in cumulative_rows:
+
+                student_id = row["student"]
+                arm_id = row["school_class"]
+
+                row_total = row["total"] or 0
+                row_count = row["subject_count"] or 0
+
+                student_totals[student_id] += row_total
+                student_counts[student_id] += row_count
+
+                # Keep the student's own-arm totals separate.
+                if arm_id == exam_class.id:
+                    arm_student_totals[student_id] += row_total
+                    arm_student_counts[student_id] += row_count
+
+            # Calculate each student's cumulative average
+            # across all matching arms.
+            combined_averages = {
+                student_id: (
+                    student_totals[student_id] /
+                    student_counts[student_id]
+                )
+                for student_id in student_totals
+                if student_counts[student_id]
+            }
+
+            # Calculate each student's cumulative average
+            # within their own arm.
+            arm_averages = {
+                student_id: (
+                    arm_student_totals[student_id] /
+                    arm_student_counts[student_id]
+                )
+                for student_id in arm_student_totals
+                if arm_student_counts[student_id]
+            }
+
+            # Preserve sequential ranking behaviour:
+            # students are ordered from highest average to lowest.
+            arm_ranking = sorted(
+                arm_averages.items(),
+                key=lambda item: item[1],
+                reverse=True
+            )
+
+            cumulative_arm_position_map = {
+                student_id: index
+                for index, (student_id, average) in enumerate(
+                    arm_ranking,
+                    start=1
+                )
+            }
+
+            combined_ranking = sorted(
+                combined_averages.items(),
+                key=lambda item: item[1],
+                reverse=True
+            )
+
+            cumulative_combined_position_map = {
+                student_id: index
+                for index, (student_id, average) in enumerate(
+                    combined_ranking,
+                    start=1
+                )
+            }
+
+            # The combined class average is the average
+            # of the individual cumulative student averages.
+            combined_class_average = (
+                sum(combined_averages.values()) /
+                len(combined_averages)
+                if combined_averages else 0
+            )
+
+            shared_cache[cumulative_cache_key] = {
+                "arm_position_map": cumulative_arm_position_map,
+                "arm_class_size": len(arm_averages),
+                "combined_position_map": cumulative_combined_position_map,
+                "combined_class_size": len(combined_averages),
+                "combined_class_average": round(
+                    combined_class_average, 2
+                ),
+            }
+
+        cumulative_data = shared_cache[cumulative_cache_key]
+
+        # Replace the previous Third Term position with
+        # the actual cumulative position within the arm.
+        position = cumulative_data[
+            "arm_position_map"
+        ].get(student.id)
+
+        class_size_at_session = cumulative_data[
+            "arm_class_size"
+        ]
+
+        # Combined position and average are displayed only
+        # when the school's class-arm settings allow them.
+        combined_position = (
+            cumulative_data["combined_position_map"].get(student.id)
+            if show_overall_position else None
+        )
+
+        combined_class_size = (
+            cumulative_data["combined_class_size"]
+            if show_overall_position else 0
+        )
+
+        combined_class_average = (
+            cumulative_data["combined_class_average"]
+            if show_combined_average else None
+        )
+
+    else:
+
+        show_arm_position = True
+        show_overall_position = False
+        show_combined_average = False
+        combined_position = None
+        combined_class_size = 0
+        combined_class_average = None
+
+    # -------------------------------------------------
+    # LOAD GRADE LEGEND FOR THE FINAL EXAMINATION CLASS
+    # -------------------------------------------------
+
+    if exam_class:
+        grade_legend = GradeSetting.objects.filter(
+            school=school,
+            SchoolClass=exam_class
+        ).order_by("-min_score")
 
     
     result_comment = ResultComment.objects.filter(
@@ -4142,13 +4587,18 @@ def build_cumulative_result_context(student, session=None, shared_cache=None):
 
     colspan_terms = 4 * len(terms)
 
-    
+    sorted_subject_map = dict(
+        sorted(
+            subject_map.items(),
+            key=lambda item: item[0].casefold()
+        )
+    )
 
     # ---------- RETURN CONTEXT ----------
     return {
         "student": student,
         "school": school,
-        "subjects": dict(subject_map),
+        "subjects": sorted_subject_map,
         "terms": terms,
         "next_term_begins": next_term_begins,
         "psychomotor": psychomotor,
@@ -4158,8 +4608,20 @@ def build_cumulative_result_context(student, session=None, shared_cache=None):
         "overall_avg_grade": overall_avg_grade,
         "best_subject": best_subject,
         "weak_subject": weak_subject,
+                
         "position": position,
         "class_size": class_size_at_session,
+        "show_position": show_position,
+        "show_arm_position": show_arm_position,
+
+        # Cumulative position across matching arms
+        "show_overall_position": show_overall_position,
+        "combined_position": combined_position,
+        "combined_class_size": combined_class_size,
+
+        # Average across all matching arms
+        "show_combined_average": show_combined_average,
+        "combined_class_average": combined_class_average,
         "principal_comment": principal_comment,
         "teacher_comment": teacher_comment,
         "qr_data_uri": qr_data_uri,

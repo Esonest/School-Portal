@@ -434,7 +434,14 @@
     <div class="space-y-1">
       <p><strong>Session:</strong> {{ session }}</p>
       <p><strong>Term:</strong> {{ term }}</p>
-      <p><strong>Class Size:</strong> {{ class_size }}</p>
+      {% if show_arm_position %}
+    <p><strong>Arm Class Size:</strong> {{ class_size }}</p>
+{% endif %}
+
+{% if show_overall_position %}
+    <p><strong>Overall Class Size:</strong> {{ combined_class_size }}</p>
+{% endif %}
+      
     </div>
 
     <div class="text-right">
@@ -519,33 +526,62 @@
   </tr>
       {% empty %}
       <tr>
-        <td colspan="8" class="border border-black p-2 text-center">
-          No scores available
-        </td>
+        <td colspan="{% if class_has_ca %}7{% else %}6{% endif %}{% if show_teacher_on_result %}1{% else %}0{% endif %}"
+    class="border border-black p-2 text-center">
+    No scores available
+</td>
       </tr>
       {% endfor %}
     </tbody>
   </table>
 
   <!-- SUMMARY -->
-  <div class="grid grid-cols-2 gap-4 mt-4 border border-black p-2 text-sm result-summary">
+<div class="grid grid-cols-2 gap-4 mt-4 border border-black p-2 text-sm result-summary">
+
     <div>
-      <p><strong>Total:</strong> {{ overall_total }}</p>
-      <p><strong>Average:</strong> {{ avg|floatformat:2 }}</p>
-      {% if show_position and position %}
-      <p><strong>Position:</strong> {{ position }} of {{ class_size }}</p>
-      {% endif %}
+        <p><strong>Total:</strong> {{ overall_total }}</p>
+        <p><strong>Average:</strong> {{ avg|floatformat:2 }}</p>
+
+        {% if show_position and show_arm_position and position %}
+            <p>
+                <strong>Position in Arm:</strong>
+                {{ position }} of {{ class_size }}
+            </p>
+        {% endif %}
+
+       {% if show_overall_position and combined_position != None %}
+    <p>
+        <strong>Overall Position:</strong>
+        {{ combined_position }} of {{ combined_class_size }}
+    </p>
+{% endif %}
     </div>
 
     <div>
-      {% if best_subject %}
-        <p><strong>Best Subject:</strong> {{ best_subject.subject }} ({{ best_subject.total }})</p>
-      {% endif %}
-      {% if least_subject %}
-        <p><strong>Weakest Subject:</strong> {{ least_subject.subject }} ({{ least_subject.total }})</p>
-      {% endif %}
+        {% if show_combined_average and combined_class_average != None %}
+    <p>
+        <strong>Overall Class Average:</strong>
+        {{ combined_class_average|floatformat:2 }}
+    </p>
+{% endif %}
+
+        {% if best_subject %}
+            <p>
+                <strong>Best Subject:</strong>
+                {{ best_subject.subject }} ({{ best_subject.total }})
+            </p>
+        {% endif %}
+
+        {% if least_subject %}
+            <p>
+                <strong>Weakest Subject:</strong>
+                {{ least_subject.subject }} ({{ least_subject.total }})
+            </p>
+        {% endif %}
     </div>
-  </div>
+
+</div>
+
 
   <div class="mt-2 border border-black p-2 text-sm">
     <p>
