@@ -580,27 +580,39 @@ def bulk_psycho_affective(request, school_id):
     page_num = request.GET.get('page') or request.POST.get('page') or 1
 
     selected_class = None
+
     if selected_class_id:
         try:
             selected_class = classes_qs.get(id=int(selected_class_id))
-        except:
+        except (ValueError, TypeError, SchoolClass.DoesNotExist):
             selected_class = None
 
-    if not selected_class and classes_qs.count() == 1:
+    # Automatically select the first available class
+    if not selected_class:
         selected_class = classes_qs.first()
 
+    # Display an empty state when no classes exist
     if not selected_class:
-        return render(request, 'results/bulk_psycho_affective_select.html', {
-            'classes': classes_qs,
+        messages.warning(
+            request,
+            "No classes are currently available for this school. "
+            "Please create a class or contact your school administrator."
+        )
+
+        return render(request, 'results/bulk_psycho_affective.html', {
             'school': selected_school,
             'selected_school': selected_school,
-            'schools': School.objects.all(),
-            'school': school,
+            'classes': classes_qs,
             'selected_class': None,
+            'students_page': None,
+            'rows': [],
+            'paginator': None,
+            'page_obj': None,
             'session_choices': session_choices,
             'selected_session': selected_session,
             'term_choices': term_choices,
             'selected_term': selected_term,
+            'no_classes_available': True,
         })
 
     # ----------------------------
