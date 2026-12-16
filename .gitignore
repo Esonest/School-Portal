@@ -17,3 +17,5 @@ node_modules/
 # OS
 Thumbs.db
 .DS_Store
+
+static/frontend_backup/
