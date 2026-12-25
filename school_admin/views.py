@@ -5494,3 +5494,97 @@ def subject_list(request, school_id):
         "subjects": subjects,
         "user_role": "School Admin"
     })   
+
+
+
+from django.contrib.auth.decorators import login_required
+from django.core.exceptions import PermissionDenied
+from django.core.paginator import Paginator
+from django.db.models import Q, Count
+from django.shortcuts import render
+
+from students.models import MessageLog
+
+
+@login_required
+def whatsapp_delivery_status(request):
+
+    if request.user.role != "schooladmin":
+        raise PermissionDenied
+
+    if not hasattr(request.user, "school_admin_profile"):
+        raise PermissionDenied
+
+    school = request.user.school_admin_profile.school
+
+    logs = MessageLog.objects.filter(
+        school=school,
+        channel="whatsapp",
+    ).select_related(
+        "announcement"
+    )
+
+    # SEARCH
+    search = request.GET.get("q", "").strip()
+
+    if search:
+        logs = logs.filter(
+            Q(recipient__icontains=search)
+            | Q(announcement__message__icontains=search)
+        )
+
+    # STATUS FILTER
+    selected_status = request.GET.get("status", "").strip()
+
+    valid_statuses = [
+        "pending",
+        "accepted",
+        "sent",
+        "delivered",
+        "read",
+        "failed",
+    ]
+
+    if selected_status in valid_statuses:
+        logs = logs.filter(status=selected_status)
+
+    # SUMMARY COUNTS FOR THE SCHOOL
+    all_logs = MessageLog.objects.filter(
+        school=school,
+        channel="whatsapp",
+    )
+
+    summary = all_logs.aggregate(
+        total=Count("id"),
+        pending=Count("id", filter=Q(status="pending")),
+        accepted=Count("id", filter=Q(status="accepted")),
+        sent=Count("id", filter=Q(status="sent")),
+        delivered=Count("id", filter=Q(status="delivered")),
+        read=Count("id", filter=Q(status="read")),
+        failed=Count("id", filter=Q(status="failed")),
+    )
+
+    # PAGINATION
+    logs = logs.order_by(
+        "-status_updated_at",
+        "-sent_at",
+        "-id",
+    )
+
+    paginator = Paginator(logs, 25)
+    page_obj = paginator.get_page(request.GET.get("page"))
+
+    context = {
+        "school": school,
+        "logs": page_obj,
+        "page_obj": page_obj,
+        "summary": summary,
+        "search": search,
+        "selected_status": selected_status,
+    }
+
+    return render(
+        request,
+        "school_admin/whatsapp_delivery_status.html",
+        context,
+    )

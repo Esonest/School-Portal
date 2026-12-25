@@ -4,7 +4,7 @@ from students.models import Announcement, MessageLog
 
 from .announcement_service import get_announcement_recipients
 from .email_service import send_brevo_email
-from .whatsapp_service import send_whatsapp_message
+from .whatsapp_service import send_whatsapp_logged
 
 
 def process_announcement(announcement):
@@ -69,9 +69,13 @@ def process_announcement(announcement):
         if (
             "whatsapp" in announcement.send_channels
             and student.parent_phone
+            and student.parent_whatsapp_opt_in
         ):
 
-            success, response = send_whatsapp_message(
+            success, response, message_log = send_whatsapp_logged(
+                school=announcement.school,
+                announcement=announcement,
+                recipient=student.parent_phone,
                 phone=student.parent_phone,
                 template_name="school_announcement",
                 template_parameters=[
@@ -83,11 +87,13 @@ def process_announcement(announcement):
 
             print("WHATSAPP:", success, response)
 
-            MessageLog.objects.create(
-                school=announcement.school,
-                announcement=announcement,
-                recipient=student.parent_phone,
-                channel="whatsapp",
-                status="sent" if success else "failed",
-                response=str(response),
-            )
+            if success:
+                print(
+                    "WHATSAPP ACCEPTED:",
+                    message_log.whatsapp_message_id,
+                )
+            else:
+                print(
+                    "WHATSAPP FAILED:",
+                    response,
+                )

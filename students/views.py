@@ -1015,6 +1015,10 @@ import json
 from django.conf import settings
 from django.http import HttpResponse, JsonResponse
 from django.views.decorators.csrf import csrf_exempt
+import logging
+from django.db import transaction
+from django.utils import timezone
+from .models import MessageLog
 
 
 @csrf_exempt
@@ -1030,20 +1034,17 @@ def whatsapp_webhook(request):
             mode == "subscribe"
             and token == settings.WHATSAPP_VERIFY_TOKEN
         ):
+            print("WHATSAPP WEBHOOK VERIFIED")
             return HttpResponse(challenge)
 
         return HttpResponse("Forbidden", status=403)
 
-    elif request.method == "POST":
-
-        body = json.loads(request.body)
-
-        print("=" * 80)
-        print("WHATSAPP WEBHOOK")
-        print(json.dumps(body, indent=4))
-        print("=" * 80)
+    if request.method == "POST":
 
         try:
+            body = json.loads(request.body)
+
+            print("WHATSAPP WEBHOOK RECEIVED")
 
             for entry in body.get("entry", []):
 
@@ -1051,33 +1052,133 @@ def whatsapp_webhook(request):
 
                     value = change.get("value", {})
 
-                    # Incoming messages
-                    if "messages" in value:
-                        print("Incoming Message")
-                        print(value["messages"])
+                    # Preserve incoming message visibility.
+                    for message in value.get("messages", []):
+                        print("INCOMING WHATSAPP MESSAGE:", message)
 
-                    # Delivery statuses
-                    if "statuses" in value:
+                    # Process delivery status notifications.
+                    for item in value.get("statuses", []):
 
-                        for status in value["statuses"]:
+                        message_id = item.get("id")
+                        raw_status = item.get("status", "").lower()
+                        recipient = item.get("recipient_id")
 
-                            print("-" * 50)
-                            print("MESSAGE STATUS")
-                            print("ID:", status.get("id"))
-                            print("STATUS:", status.get("status"))
-                            print("RECIPIENT:", status.get("recipient_id"))
+                        print(
+                            "WHATSAPP STATUS:",
+                            message_id,
+                            raw_status,
+                            recipient
+                        )
 
-                            if status.get("errors"):
-                                print("ERRORS:")
-                                print(status["errors"])
+                        if not message_id:
+                            continue
 
-                            print("-" * 50)
+                        allowed_statuses = {
+                            "sent",
+                            "delivered",
+                            "read",
+                            "failed",
+                        }
 
-        except Exception as e:
+                        if raw_status not in allowed_statuses:
+                            continue
 
-            print("WEBHOOK ERROR:", e)
+                        with transaction.atomic():
 
-        return JsonResponse({"status": "ok"})
+                            log = (
+                                MessageLog.objects
+                                .select_for_update()
+                                .filter(
+                                    whatsapp_message_id=message_id,
+                                    channel="whatsapp"
+                                )
+                                .first()
+                            )
+
+                            if not log:
+                                print(
+                                    "NO MESSAGE LOG FOUND FOR:",
+                                    message_id
+                                )
+                                continue
+
+                            # Preserve the most advanced successful
+                            # delivery status if events arrive out of order.
+                            status_order = {
+                                "pending": 0,
+                                "accepted": 1,
+                                "sent": 2,
+                                "delivered": 3,
+                                "read": 4,
+                            }
+
+                            current_status = log.status
+
+                            if current_status == "failed":
+                                continue
+
+                            if (
+                                current_status in ("delivered", "read")
+                                and raw_status == "failed"
+                            ):
+                                continue
+
+                            if (
+                                raw_status != "failed"
+                                and status_order.get(raw_status, 0)
+                                < status_order.get(current_status, 0)
+                            ):
+                                continue
+
+                            now = timezone.now()
+
+                            log.status = raw_status
+                            log.status_updated_at = now
+
+                            if raw_status == "sent":
+                                log.sent_at = log.sent_at or now
+
+                            elif raw_status == "delivered":
+                                log.sent_at = log.sent_at or now
+                                log.delivered_at = (
+                                    log.delivered_at or now
+                                )
+
+                            elif raw_status == "read":
+                                log.sent_at = log.sent_at or now
+                                log.delivered_at = (
+                                    log.delivered_at or now
+                                )
+                                log.read_at = log.read_at or now
+
+                            elif raw_status == "failed":
+                                log.failed_at = log.failed_at or now
+
+                            # Preserve the full Meta status notification,
+                            # including any error code or description.
+                            log.response = json.dumps(
+                                item,
+                                ensure_ascii=False
+                            )
+
+                            log.save()
+
+                            print(
+                                "MESSAGE LOG UPDATED:",
+                                log.id,
+                                log.status,
+                                log.recipient
+                            )
+
+            return JsonResponse({"status": "ok"})
+
+        except Exception:
+            logging.exception("WHATSAPP WEBHOOK PROCESSING ERROR")
+
+            return JsonResponse(
+                {"status": "error"},
+                status=500
+            )
 
     return HttpResponse(status=405)
 

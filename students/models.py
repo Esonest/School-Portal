@@ -186,6 +186,12 @@ class Student(models.Model):
         null=True
     )
 
+    parent_whatsapp_opt_in = models.BooleanField(
+        default=False,
+        verbose_name="WhatsApp Communication Consent",
+        help_text="Parent or guardian has agreed to receive school communications through WhatsApp."
+    )
+
     student_email = models.EmailField(
         blank=True,
         null=True
@@ -561,11 +567,17 @@ class MessageLog(models.Model):
 
     STATUS = (
         ("pending", "Pending"),
+        ("accepted", "Accepted"),
         ("sent", "Sent"),
+        ("delivered", "Delivered"),
+        ("read", "Read"),
         ("failed", "Failed"),
     )
 
-    school = models.ForeignKey(School, on_delete=models.CASCADE)
+    school = models.ForeignKey(
+        School,
+        on_delete=models.CASCADE
+    )
 
     announcement = models.ForeignKey(
         Announcement,
@@ -574,7 +586,10 @@ class MessageLog(models.Model):
 
     recipient = models.CharField(max_length=255)
 
-    channel = models.CharField(max_length=20, choices=CHANNELS)
+    channel = models.CharField(
+        max_length=20,
+        choices=CHANNELS
+    )
 
     status = models.CharField(
         max_length=20,
@@ -582,9 +597,31 @@ class MessageLog(models.Model):
         default="pending"
     )
 
+    # Meta's WhatsApp message ID (wamid)
+    whatsapp_message_id = models.CharField(
+        max_length=255,
+        blank=True,
+        null=True,
+        db_index=True
+    )
+
     response = models.TextField(blank=True)
 
     sent_at = models.DateTimeField(null=True, blank=True)
+
+    delivered_at = models.DateTimeField(null=True, blank=True)
+
+    read_at = models.DateTimeField(null=True, blank=True)
+
+    failed_at = models.DateTimeField(null=True, blank=True)
+
+    status_updated_at = models.DateTimeField(
+        null=True,
+        blank=True
+    )
+
+    def __str__(self):
+        return f"{self.channel} - {self.recipient} - {self.status}"
 
 
 class GlobalCommunicationSetting(models.Model):

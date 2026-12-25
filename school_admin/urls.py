@@ -181,6 +181,11 @@ urlpatterns = [
     path("subjects/create/", views.subject_create, name="subject_create"),
     path("subjects/<int:subject_id>/edit/", views.subject_edit, name="subject_edit"),
     path("subjects/<int:subject_id>/delete/", views.subject_delete, name="subject_delete"),
+    path(
+        "whatsapp-delivery-status/",
+        views.whatsapp_delivery_status,
+        name="whatsapp_delivery_status",
+    ),
 
 ]
 

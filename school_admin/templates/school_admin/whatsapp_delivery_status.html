@@ -1,0 +1,275 @@
+ 
+{% extends "accounts/base.html" %}
+
+{% block content %}
+
+<div class="max-w-7xl mx-auto px-4 py-8">
+
+    <!-- PAGE HEADER -->
+    <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-7">
+        <div>
+            <h1 class="text-2xl font-bold text-gray-800">
+                WhatsApp Delivery Status
+            </h1>
+            <p class="text-sm text-gray-500 mt-1">
+                Monitor WhatsApp announcement delivery for {{ school.name }}.
+            </p>
+        </div>
+
+        <a href="{% url 'school_admin:school_admin_dashboard' school.id %}"
+           class="inline-flex items-center justify-center px-4 py-2 rounded-lg border border-gray-300 text-gray-700 hover:bg-gray-50 text-sm font-medium">
+            Back to Dashboard
+        </a>
+    </div>
+
+    <!-- SUMMARY CARDS -->
+    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 mb-7">
+
+        <div class="bg-white rounded-xl shadow-sm border p-4">
+            <p class="text-xs text-gray-500">Total</p>
+            <p class="text-2xl font-bold text-gray-800 mt-1">{{ summary.total|default:0 }}</p>
+        </div>
+
+        <div class="bg-white rounded-xl shadow-sm border p-4">
+            <p class="text-xs text-gray-500">Accepted</p>
+            <p class="text-2xl font-bold text-blue-600 mt-1">{{ summary.accepted|default:0 }}</p>
+        </div>
+
+        <div class="bg-white rounded-xl shadow-sm border p-4">
+            <p class="text-xs text-gray-500">Delivered</p>
+            <p class="text-2xl font-bold text-green-600 mt-1">{{ summary.delivered|default:0 }}</p>
+        </div>
+
+        <div class="bg-white rounded-xl shadow-sm border p-4">
+            <p class="text-xs text-gray-500">Read</p>
+            <p class="text-2xl font-bold text-purple-600 mt-1">{{ summary.read|default:0 }}</p>
+        </div>
+
+        <div class="bg-white rounded-xl shadow-sm border p-4">
+            <p class="text-xs text-gray-500">Pending</p>
+            <p class="text-2xl font-bold text-yellow-600 mt-1">{{ summary.pending|default:0 }}</p>
+        </div>
+
+        <div class="bg-white rounded-xl shadow-sm border p-4">
+            <p class="text-xs text-gray-500">Failed</p>
+            <p class="text-2xl font-bold text-red-600 mt-1">{{ summary.failed|default:0 }}</p>
+        </div>
+
+    </div>
+
+    <!-- FILTERS -->
+    <div class="bg-white rounded-xl shadow-sm border p-4 mb-6">
+
+        <form method="GET" class="grid grid-cols-1 md:grid-cols-3 gap-3">
+
+            <input
+                type="text"
+                name="q"
+                value="{{ search }}"
+                placeholder="Search phone number or announcement..."
+                class="w-full border border-gray-300 rounded-lg px-4 py-2 text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none"
+            >
+
+            <select
+                name="status"
+                class="w-full border border-gray-300 rounded-lg px-4 py-2 text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none"
+            >
+                <option value="">All delivery statuses</option>
+                <option value="pending" {% if selected_status == "pending" %}selected{% endif %}>Pending</option>
+                <option value="accepted" {% if selected_status == "accepted" %}selected{% endif %}>Accepted</option>
+                <option value="sent" {% if selected_status == "sent" %}selected{% endif %}>Sent</option>
+                <option value="delivered" {% if selected_status == "delivered" %}selected{% endif %}>Delivered</option>
+                <option value="read" {% if selected_status == "read" %}selected{% endif %}>Read</option>
+                <option value="failed" {% if selected_status == "failed" %}selected{% endif %}>Failed</option>
+            </select>
+
+            <div class="flex gap-2">
+                <button
+                    type="submit"
+                    class="flex-1 bg-blue-600 hover:bg-blue-700 text-white rounded-lg px-4 py-2 text-sm font-semibold"
+                >
+                    Search
+                </button>
+
+                <a
+                    href="{% url 'school_admin:whatsapp_delivery_status' %}"
+                    class="px-4 py-2 border border-gray-300 rounded-lg text-sm text-gray-700 hover:bg-gray-50"
+                >
+                    Reset
+                </a>
+            </div>
+
+        </form>
+
+    </div>
+
+    <!-- DELIVERY TABLE -->
+    <div class="bg-white rounded-xl shadow-sm border overflow-hidden">
+
+        <div class="px-5 py-4 border-b flex items-center justify-between">
+            <h2 class="font-bold text-gray-800">
+                WhatsApp Message Records
+            </h2>
+
+            <span class="text-xs text-gray-500">
+                {{ page_obj.paginator.count }} record{{ page_obj.paginator.count|pluralize }}
+            </span>
+        </div>
+
+        {% if logs %}
+
+        <div class="overflow-x-auto">
+
+            <table class="w-full text-sm text-left min-w-[850px]">
+
+                <thead class="bg-gray-50 text-gray-600 uppercase text-xs">
+                    <tr>
+                        <th class="px-5 py-4">Recipient</th>
+                        <th class="px-5 py-4">Announcement</th>
+                        <th class="px-5 py-4">Status</th>
+                        <th class="px-5 py-4">Message ID</th>
+                        <th class="px-5 py-4">Delivered</th>
+                        <th class="px-5 py-4">Read</th>
+                        <th class="px-5 py-4">Last Updated</th>
+                    </tr>
+                </thead>
+
+                <tbody class="divide-y divide-gray-100">
+
+                    {% for log in logs %}
+
+                    <tr class="hover:bg-gray-50">
+
+                        <td class="px-5 py-4 font-medium text-gray-800">
+                            {{ log.recipient }}
+                        </td>
+
+                        <td class="px-5 py-4 text-gray-600">
+                            <div class="max-w-xs truncate" title="{{ log.announcement.message }}">
+                                {{ log.announcement.message|truncatechars:65 }}
+                            </div>
+                        </td>
+
+                        <td class="px-5 py-4">
+
+                            {% if log.status == "read" %}
+                                <span class="inline-flex px-3 py-1 rounded-full text-xs font-semibold bg-purple-100 text-purple-700">Read</span>
+
+                            {% elif log.status == "delivered" %}
+                                <span class="inline-flex px-3 py-1 rounded-full text-xs font-semibold bg-green-100 text-green-700">Delivered</span>
+
+                            {% elif log.status == "sent" %}
+                                <span class="inline-flex px-3 py-1 rounded-full text-xs font-semibold bg-teal-100 text-teal-700">Sent</span>
+
+                            {% elif log.status == "accepted" %}
+                                <span class="inline-flex px-3 py-1 rounded-full text-xs font-semibold bg-blue-100 text-blue-700">Accepted</span>
+
+                            {% elif log.status == "failed" %}
+                                <span class="inline-flex px-3 py-1 rounded-full text-xs font-semibold bg-red-100 text-red-700">Failed</span>
+
+                            {% else %}
+                                <span class="inline-flex px-3 py-1 rounded-full text-xs font-semibold bg-yellow-100 text-yellow-700">Pending</span>
+                            {% endif %}
+
+                        </td>
+
+                        <td class="px-5 py-4 text-xs text-gray-500">
+                            {% if log.whatsapp_message_id %}
+                                <span title="{{ log.whatsapp_message_id }}">
+                                    {{ log.whatsapp_message_id|truncatechars:24 }}
+                                </span>
+                            {% else %}
+                                —
+                            {% endif %}
+                        </td>
+
+                        <td class="px-5 py-4 text-gray-600">
+                            {% if log.delivered_at %}
+                                {{ log.delivered_at|date:"d M Y, H:i" }}
+                            {% else %}
+                                —
+                            {% endif %}
+                        </td>
+
+                        <td class="px-5 py-4 text-gray-600">
+                            {% if log.read_at %}
+                                {{ log.read_at|date:"d M Y, H:i" }}
+                            {% else %}
+                                —
+                            {% endif %}
+                        </td>
+
+                        <td class="px-5 py-4 text-gray-600">
+                            {% if log.status_updated_at %}
+                                {{ log.status_updated_at|date:"d M Y, H:i" }}
+                            {% elif log.sent_at %}
+                                {{ log.sent_at|date:"d M Y, H:i" }}
+                            {% else %}
+                                —
+                            {% endif %}
+                        </td>
+
+                    </tr>
+
+                    {% endfor %}
+
+                </tbody>
+
+            </table>
+
+        </div>
+
+        <!-- PAGINATION -->
+        {% if page_obj.has_other_pages %}
+
+        <div class="px-5 py-4 border-t flex items-center justify-between">
+
+            <p class="text-xs text-gray-500">
+                Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}
+            </p>
+
+            <div class="flex gap-2">
+
+                {% if page_obj.has_previous %}
+                    <a href="?q={{ search|urlencode }}&status={{ selected_status|urlencode }}&page={{ page_obj.previous_page_number }}"
+                       class="px-3 py-2 border rounded-lg text-sm hover:bg-gray-50">
+                        Previous
+                    </a>
+                {% endif %}
+
+                {% if page_obj.has_next %}
+                    <a href="?q={{ search|urlencode }}&status={{ selected_status|urlencode }}&page={{ page_obj.next_page_number }}"
+                       class="px-3 py-2 border rounded-lg text-sm hover:bg-gray-50">
+                        Next
+                    </a>
+                {% endif %}
+
+            </div>
+
+        </div>
+
+        {% endif %}
+
+        {% else %}
+
+        <div class="text-center py-16 px-5">
+            <div class="text-4xl mb-3">📩</div>
+            <h3 class="font-semibold text-gray-800">
+                No WhatsApp records found
+            </h3>
+            <p class="text-sm text-gray-500 mt-2">
+                WhatsApp announcement delivery records will appear here when messages are processed.
+            </p>
+        </div>
+
+        {% endif %}
+
+    </div>
+
+    <p class="text-xs text-gray-500 mt-4">
+        Accepted means WhatsApp accepted the sending request. Delivered and Read are confirmed by subsequent WhatsApp status notifications.
+    </p>
+
+</div>
+
+{% endblock %}
