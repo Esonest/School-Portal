@@ -1084,6 +1084,66 @@ def whatsapp_webhook(request):
 from django.http import JsonResponse
 
 
+
+
+@login_required
+def whatsapp_delivery_test(request):
+    """
+    Temporary WhatsApp delivery test.
+    Restricted to administrators.
+    """
+
+    role = str(getattr(request.user, "role", "")).lower()
+
+    if not (
+        request.user.is_superuser
+        or request.user.is_staff
+        or role in ("superadmin", "schooladmin")
+    ):
+        return HttpResponse("Permission denied", status=403)
+
+    result = None
+
+    if request.method == "POST":
+
+        phone = request.POST.get("phone", "").strip()
+
+        if not phone:
+            result = {
+                "success": False,
+                "response": "Please enter a WhatsApp number."
+            }
+        else:
+            from students.services.whatsapp_service import (
+                send_whatsapp_message
+            )
+
+            success, response = send_whatsapp_message(
+                phone=phone,
+                template_name="school_announcement",
+                template_parameters=[
+                    "TECHCENTER",
+                    "Announcement",
+                    "This is a TECHCENTER WhatsApp delivery test. Please reply TEST if received."
+                ],
+            )
+
+            result = {
+                "success": success,
+                "response": response,
+            }
+
+    return render(
+        request,
+        "students/whatsapp_delivery_test.html",
+        {"result": result}
+    )
+
+
+
+
+
+
 @login_required
 def load_students_by_class(
     request

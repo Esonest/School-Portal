@@ -1,0 +1,111 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>WhatsApp Delivery Test</title>
+
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: #f4f6f9;
+            padding: 25px;
+        }
+
+        .container {
+            max-width: 550px;
+            margin: 40px auto;
+            background: white;
+            padding: 25px;
+            border-radius: 12px;
+            box-shadow: 0 3px 15px rgba(0,0,0,.08);
+        }
+
+        input {
+            width: 100%;
+            padding: 13px;
+            box-sizing: border-box;
+            margin: 12px 0;
+            border: 1px solid #ccc;
+            border-radius: 6px;
+        }
+
+        button {
+            width: 100%;
+            padding: 14px;
+            background: #128c7e;
+            color: white;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 16px;
+        }
+
+        .result {
+            margin-top: 20px;
+            padding: 15px;
+            background: #f1f1f1;
+            border-radius: 6px;
+            overflow-wrap: anywhere;
+        }
+
+        .success {
+            color: green;
+        }
+
+        .failed {
+            color: red;
+        }
+    </style>
+</head>
+
+<body>
+
+<div class="container">
+
+    <h2>TECHCENTER WhatsApp Test</h2>
+
+    <p>
+        Send one test announcement to a WhatsApp number.
+    </p>
+
+    <form method="POST">
+        {% csrf_token %}
+
+        <label>Recipient WhatsApp Number</label>
+
+        <input
+            type="text"
+            name="phone"
+            placeholder="2349169097447"
+            required
+        >
+
+        <button type="submit">
+            Send Test Message
+        </button>
+    </form>
+
+    {% if result %}
+
+        <div class="result">
+
+            {% if result.success %}
+                <h3 class="success">Meta Accepted the Request</h3>
+            {% else %}
+                <h3 class="failed">Message Request Failed</h3>
+            {% endif %}
+
+            <p><strong>Response:</strong></p>
+
+            <pre>{{ result.response }}</pre>
+
+        </div>
+
+    {% endif %}
+
+</div>
+
+</body>
+</html>

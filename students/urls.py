@@ -27,6 +27,11 @@ urlpatterns = [
 
     
     path("webhooks/whatsapp/", views.whatsapp_webhook,name="whatsapp_webhook"),
+    path(
+        "whatsapp-delivery-test/",
+        views.whatsapp_delivery_test,
+        name="whatsapp_delivery_test",
+    ),
 
     path(
         "api/push/csrf/",
