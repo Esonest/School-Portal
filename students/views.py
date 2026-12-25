@@ -1070,6 +1070,16 @@ def whatsapp_webhook(request):
                             recipient
                         )
 
+                        if raw_status == "failed":
+                            print(
+                                "WHATSAPP FAILURE DETAILS:",
+                                json.dumps(
+                                    item.get("errors", []),
+                                    indent=4,
+                                    ensure_ascii=False
+                                )
+                            )
+
                         if not message_id:
                             continue
 
@@ -1110,6 +1120,7 @@ def whatsapp_webhook(request):
                                 "sent": 2,
                                 "delivered": 3,
                                 "read": 4,
+                                "failed": 5,
                             }
 
                             current_status = log.status
@@ -1156,8 +1167,20 @@ def whatsapp_webhook(request):
 
                             # Preserve the full Meta status notification,
                             # including any error code or description.
+                            previous_response = {}
+
+                            try:
+                                if log.response:
+                                    previous_response = json.loads(log.response)
+                            except (json.JSONDecodeError, TypeError):
+                                previous_response = {
+                                    "previous_response": log.response
+                                }
+
+                            previous_response["latest_webhook_status"] = item
+
                             log.response = json.dumps(
-                                item,
+                                previous_response,
                                 ensure_ascii=False
                             )
 
