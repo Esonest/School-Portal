@@ -110,6 +110,62 @@
                     </div>
                     {% endfor %}
 
+                    <!-- SMS CREDIT ESTIMATE -->
+<div class="bg-indigo-50 border border-indigo-200 rounded-2xl p-6">
+
+    <h3 class="text-lg font-bold text-indigo-900 mb-3">
+        SMS Credit Estimate
+    </h3>
+
+    <p class="text-sm text-gray-600 mb-5">
+        Estimated SMS credit usage for selected guardians.
+        This is a preview only; SMS sending is not yet enabled.
+    </p>
+
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+
+        <div class="bg-white rounded-xl border p-4">
+            <p class="text-sm text-gray-500">
+                Eligible Recipients
+            </p>
+
+            <h3 id="smsEstimateRecipients"
+                class="text-2xl font-bold text-gray-900 mt-2">
+                0
+            </h3>
+        </div>
+
+        <div class="bg-white rounded-xl border p-4">
+            <p class="text-sm text-gray-500">
+                Credits Required
+            </p>
+
+            <h3 id="smsEstimateRequired"
+                class="text-2xl font-bold text-indigo-700 mt-2">
+                0
+            </h3>
+        </div>
+
+        <div class="bg-white rounded-xl border p-4">
+            <p class="text-sm text-gray-500">
+                Available Credits
+            </p>
+
+            <h3 id="smsEstimateAvailable"
+                class="text-2xl font-bold text-gray-900 mt-2">
+                0
+            </h3>
+        </div>
+
+    </div>
+
+    <div id="smsEstimateStatus"
+         class="mt-5 text-sm font-semibold text-gray-600">
+        Enter a message and select recipients to calculate estimated credits.
+    </div>
+
+</div>
+
                     <!-- Preview Card -->
 <div class="bg-gradient-to-r from-indigo-50 to-blue-50 border border-indigo-100 rounded-2xl p-5">
 
@@ -365,6 +421,193 @@ function(){
 
         }
     );
+
+});
+</script>
+
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+
+    const messageField = document.getElementById("id_message");
+    const classField = document.getElementById("id_school_classes");
+    const studentField = document.getElementById("id_students");
+
+    const targets = document.querySelectorAll(
+        'input[name="targets"]'
+    );
+
+    const recipientsDisplay = document.getElementById(
+        "smsEstimateRecipients"
+    );
+
+    const requiredDisplay = document.getElementById(
+        "smsEstimateRequired"
+    );
+
+    const availableDisplay = document.getElementById(
+        "smsEstimateAvailable"
+    );
+
+    const statusDisplay = document.getElementById(
+        "smsEstimateStatus"
+    );
+
+    const csrfToken = document.querySelector(
+        '[name="csrfmiddlewaretoken"]'
+    ).value;
+
+    let requestNumber = 0;
+
+    function selectedValues(field) {
+
+        if (!field) {
+            return [];
+        }
+
+        return Array.from(field.selectedOptions).map(
+            option => option.value
+        );
+    }
+
+    async function updateSMSEstimate() {
+
+        const currentRequest = ++requestNumber;
+
+        const checkedTargets = Array.from(targets)
+            .filter(cb => cb.checked)
+            .map(cb => cb.value);
+
+        const message = messageField.value;
+
+        const classIds = selectedValues(classField);
+
+        const studentIds = selectedValues(studentField);
+
+        statusDisplay.textContent = "Calculating SMS credits...";
+
+        try {
+
+            const response = await fetch(
+                "{% url 'students:sms_credit_estimate' %}",
+                {
+                    method: "POST",
+
+                    credentials: "same-origin",
+
+                    headers: {
+                        "Content-Type": "application/json",
+                        "X-CSRFToken": csrfToken,
+                        "X-Requested-With": "XMLHttpRequest"
+                    },
+
+                    body: JSON.stringify({
+                        message: message,
+                        targets: checkedTargets,
+                        class_ids: classIds,
+                        student_ids: studentIds
+                    })
+                }
+            );
+
+            const data = await response.json();
+
+            if (currentRequest !== requestNumber) {
+                return;
+            }
+
+            if (!response.ok) {
+                throw new Error(
+                    data.error || "Unable to calculate SMS credits."
+                );
+            }
+
+            recipientsDisplay.textContent =
+                Number(data.recipients).toLocaleString();
+
+            requiredDisplay.textContent =
+                Number(data.credits_required).toLocaleString();
+
+            availableDisplay.textContent =
+                Number(data.available_credits).toLocaleString();
+
+            if (!message.trim()) {
+
+                statusDisplay.textContent =
+                    "Enter a message to calculate estimated SMS credits.";
+
+                statusDisplay.className =
+                    "mt-5 text-sm font-semibold text-gray-600";
+
+                return;
+            }
+
+            if (data.recipients === 0) {
+
+                statusDisplay.textContent =
+                    "No eligible SMS recipients selected. Check target selection, guardian SMS consent, and phone numbers.";
+
+                statusDisplay.className =
+                    "mt-5 text-sm font-semibold text-amber-700";
+
+            } else if (data.sufficient) {
+
+                statusDisplay.textContent =
+                    "Sufficient credits available. Estimated remaining credits: " +
+                    Number(data.remaining_credits).toLocaleString();
+
+                statusDisplay.className =
+                    "mt-5 text-sm font-semibold text-green-700";
+
+            } else {
+
+                statusDisplay.textContent =
+                    "Insufficient SMS credits. Estimated shortfall: " +
+                    Number(Math.abs(data.remaining_credits)).toLocaleString();
+
+                statusDisplay.className =
+                    "mt-5 text-sm font-semibold text-red-700";
+            }
+
+        } catch (error) {
+
+            if (currentRequest !== requestNumber) {
+                return;
+            }
+
+            statusDisplay.textContent = error.message;
+
+            statusDisplay.className =
+                "mt-5 text-sm font-semibold text-red-600";
+        }
+    }
+
+    messageField.addEventListener(
+        "input",
+        updateSMSEstimate
+    );
+
+    targets.forEach(cb => {
+        cb.addEventListener(
+            "change",
+            updateSMSEstimate
+        );
+    });
+
+    if (classField) {
+        classField.addEventListener(
+            "change",
+            updateSMSEstimate
+        );
+    }
+
+    if (studentField) {
+        studentField.addEventListener(
+            "change",
+            updateSMSEstimate
+        );
+    }
+
+    updateSMSEstimate();
 
 });
 </script>

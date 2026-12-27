@@ -26,6 +26,15 @@
        class="inline-flex items-center justify-center gap-3 bg-green-500 text-white px-7 py-4 rounded-2xl font-bold shadow-lg hover:bg-green-600 hover:shadow-2xl hover:scale-105 transition-all duration-300">
         📲 WhatsApp Delivery Status
     </a>
+    <a href="{% url 'students:sms_delivery_history' %}"
+   class="inline-flex items-center justify-center gap-3 bg-blue-600 text-white px-7 py-4 rounded-2xl font-bold shadow-lg hover:bg-blue-700 transition-all duration-300">
+    📩 SMS Delivery History
+</a>
+
+    <a href="{% url 'finance:sms_wallet_dashboard' %}"
+   class="inline-flex items-center justify-center gap-3 bg-amber-500 text-white px-7 py-4 rounded-2xl font-bold shadow-lg hover:bg-amber-600 hover:shadow-2xl hover:scale-105 transition-all duration-300">
+    💳 SMS Wallet & Credits
+</a>
 
     <a href="{% url 'students:announcement_create' %}"
        class="inline-flex items-center justify-center gap-3 bg-white text-indigo-700 px-7 py-4 rounded-2xl font-bold shadow-lg hover:shadow-2xl hover:scale-105 transition-all duration-300">

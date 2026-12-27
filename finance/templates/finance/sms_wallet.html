@@ -1,0 +1,258 @@
+{% extends "accounts/base.html" %}
+{% load humanize %}
+
+{% block content %}
+
+<div class="max-w-6xl mx-auto px-4 py-8">
+
+    <div class="mb-7">
+        <h1 class="text-2xl font-bold text-gray-800">
+            SMS Wallet
+        </h1>
+        <p class="text-gray-500 mt-1">
+            Fund your school's wallet to send SMS announcements.
+        </p>
+    </div>
+
+    <!-- SMS CREDIT BALANCE -->
+<div class="bg-indigo-700 text-white rounded-2xl p-7 mb-7 shadow">
+
+    <p class="text-indigo-100 text-sm">
+        Available SMS Credits
+    </p>
+
+    <h2 class="text-4xl font-bold mt-2">
+        {{ available_credits|intcomma }}
+    </h2>
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-6">
+
+        <div class="bg-indigo-600 rounded-xl p-4">
+            <p class="text-indigo-100 text-sm">
+                Total Credits
+            </p>
+
+            <p class="text-xl font-bold mt-1">
+                {{ total_credits|intcomma }}
+            </p>
+        </div>
+
+        <div class="bg-indigo-600 rounded-xl p-4">
+            <p class="text-indigo-100 text-sm">
+                Reserved Credits
+            </p>
+
+            <p class="text-xl font-bold mt-1">
+                {{ reserved_credits|intcomma }}
+            </p>
+        </div>
+
+    </div>
+
+    <p class="text-indigo-100 text-sm mt-4">
+        Credits are used automatically when school SMS announcements are sent.
+    </p>
+
+</div>
+
+    <!-- FUND WALLET -->
+    <div class="bg-white rounded-2xl shadow p-6 mb-8">
+
+        <h2 class="text-lg font-bold text-gray-800 mb-2">
+            Fund SMS Wallet
+        </h2>
+
+        <p class="text-sm text-gray-500 mb-5">
+            Payments are processed securely through Paystack
+            and credited to your school's wallet after verification.
+        </p>
+
+        <form id="smsFundingForm">
+            {% csrf_token %}
+
+            <label class="block text-sm font-semibold text-gray-700 mb-2">
+                Amount (₦)
+            </label>
+
+            <input
+                type="number"
+                name="amount"
+                id="smsAmount"
+                min="100"
+                step="1"
+                required
+                placeholder="Enter amount, e.g. 5000"
+                class="w-full md:w-96 border border-gray-300 rounded-lg px-4 py-3 focus:ring-2 focus:ring-indigo-500 outline-none"
+            >
+
+            <div>
+                <button
+                    type="submit"
+                    id="smsFundButton"
+                    class="mt-4 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold px-6 py-3 rounded-lg"
+                >
+                    Continue to Paystack
+                </button>
+            </div>
+
+            <p id="smsFundingMessage" class="text-sm mt-3"></p>
+
+        </form>
+    </div>
+
+    <!-- TRANSACTION HISTORY -->
+    <div class="bg-white rounded-2xl shadow overflow-hidden">
+
+        <div class="p-6 border-b">
+            <h2 class="text-lg font-bold text-gray-800">
+                Wallet Transactions
+            </h2>
+        </div>
+
+        <div class="overflow-x-auto">
+
+            <table class="w-full text-sm text-left">
+
+                <thead class="bg-gray-50 text-gray-600">
+                    <tr>
+                        <th class="px-5 py-4">Date</th>
+                        <th class="px-5 py-4">Description</th>
+                        <th class="px-5 py-4">Type</th>
+                        <th class="px-5 py-4">Credits Used / Added</th>
+<th class="px-5 py-4">Credits Remaining</th>
+                    </tr>
+                </thead>
+
+                <tbody class="divide-y">
+
+                    {% for transaction in transactions %}
+                    <tr>
+                        <td class="px-5 py-4 whitespace-nowrap">
+                            {{ transaction.created_at|date:"d M Y, h:i A" }}
+                        </td>
+
+                        <td class="px-5 py-4">
+                            {{ transaction.description|default:"SMS wallet transaction" }}
+                        </td>
+
+                        <td class="px-5 py-4">
+                            {{ transaction.get_transaction_type_display }}
+                        </td>
+
+                       <td class="px-5 py-4 font-semibold">
+    {% if transaction.transaction_type == "debit" %}
+        -{{ transaction.display_amount_credits|intcomma }}
+    {% else %}
+        +{{ transaction.display_amount_credits|intcomma }}
+    {% endif %}
+</td>
+
+<td class="px-5 py-4">
+    {{ transaction.display_balance_credits|intcomma }}
+</td>
+                    </tr>
+
+                    {% empty %}
+                    <tr>
+                        <td colspan="5" class="px-5 py-10 text-center text-gray-500">
+                            No wallet transactions yet.
+                        </td>
+                    </tr>
+                    {% endfor %}
+
+                </tbody>
+            </table>
+
+        </div>
+    </div>
+
+</div>
+
+<script>
+
+document.getElementById("smsFundingForm").addEventListener("submit", async function(e) {
+    e.preventDefault();
+
+    const button = document.getElementById("smsFundButton");
+    const message = document.getElementById("smsFundingMessage");
+    const amount = document.getElementById("smsAmount").value;
+    const csrfToken = document.querySelector(
+        '[name=csrfmiddlewaretoken]'
+    ).value;
+
+    if (!amount || Number(amount) < 100) {
+        message.textContent = "Minimum wallet funding is ₦100.";
+        message.className = "text-sm mt-3 text-red-600";
+        return;
+    }
+
+    button.disabled = true;
+    button.textContent = "Connecting to Paystack...";
+    message.textContent = "";
+
+    try {
+        const response = await fetch(
+            "{% url 'finance:sms_wallet_fund' %}",
+            {
+                method: "POST",
+                credentials: "same-origin",
+                headers: {
+                    "X-CSRFToken": csrfToken,
+                    "Content-Type": "application/x-www-form-urlencoded",
+                    "X-Requested-With": "XMLHttpRequest",
+                    "Accept": "application/json"
+                },
+                body: new URLSearchParams({amount: amount})
+            }
+        );
+
+        const contentType = response.headers.get("content-type") || "";
+
+        if (!contentType.includes("application/json")) {
+            const responseText = await response.text();
+
+            console.error("SMS wallet server response:", {
+                status: response.status,
+                url: response.url,
+                response: responseText
+            });
+
+            if (response.redirected) {
+                throw new Error(
+                    "Your session may have expired. Please log in again."
+                );
+            }
+
+            throw new Error(
+                "The server returned an HTML error page (HTTP " +
+                response.status +
+                "). Check the Django terminal or Render logs."
+            );
+        }
+
+        const data = await response.json();
+
+        if (!response.ok || !data.authorization_url) {
+            throw new Error(
+                data.error || "Unable to initialize payment."
+            );
+        }
+
+        window.location.href = data.authorization_url;
+
+    } catch (error) {
+        console.error("SMS wallet funding error:", error);
+
+        message.textContent = error.message;
+        message.className = "text-sm mt-3 text-red-600";
+
+        button.disabled = false;
+        button.textContent = "Continue to Paystack";
+    }
+});
+
+</script>
+
+{% endblock %}
+
+

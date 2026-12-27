@@ -123,6 +123,12 @@ class SchoolForm(forms.ModelForm):
             "email_enabled",
             "whatsapp_enabled",
 
+
+            # SMS settings
+            "sms_enabled",
+            "sms_sender_id",
+            "sms_sender_id_approved",
+
             # Admission
             "admission_prefix",
             "admission_fee",
@@ -208,6 +214,31 @@ class SchoolForm(forms.ModelForm):
             ),
 
             # =====================================
+            # SMS SETTINGS
+            # =====================================
+
+            "sms_enabled": forms.CheckboxInput(
+                attrs={
+                    "class": "h-4 w-4"
+                }
+            ),
+
+            "sms_sender_id": forms.TextInput(
+                attrs={
+                    "class": "form-input",
+                    "placeholder": "Example: TECHSCHOOL",
+                    "maxlength": "11",
+                    "style": "text-transform: uppercase;"
+                }
+            ),
+
+            "sms_sender_id_approved": forms.CheckboxInput(
+                attrs={
+                    "class": "h-4 w-4"
+                }
+            ),
+
+            # =====================================
             # ADMISSION
             # =====================================
 
@@ -254,7 +285,42 @@ class SchoolForm(forms.ModelForm):
         )
 
         return prefix.strip().upper()   
+    
+    def clean(self):
+        cleaned_data = super().clean()
 
+        sms_enabled = cleaned_data.get("sms_enabled")
+        sender_id = cleaned_data.get("sms_sender_id", "").strip().upper()
+        approved = cleaned_data.get("sms_sender_id_approved")
+
+        # Normalize Sender ID
+        cleaned_data["sms_sender_id"] = sender_id
+
+        # A changed Sender ID must be approved again
+        if self.instance and self.instance.pk:
+            old_sender_id = (
+                self.instance.sms_sender_id or ""
+            ).strip().upper()
+
+            if sender_id != old_sender_id:
+                cleaned_data["sms_sender_id_approved"] = False
+                approved = False
+
+        # Prevent SMS activation without approval
+        if sms_enabled:
+            if not sender_id:
+                self.add_error(
+                    "sms_sender_id",
+                    "Enter a registered SMS Sender ID."
+                )
+
+            if not approved:
+                self.add_error(
+                    "sms_sender_id_approved",
+                    "The Sender ID must be approved by Ruach before SMS can be enabled."
+                )
+
+        return cleaned_data
 
 # -------------------------
 # SCHOOL DELETE (CONFIRMATION)

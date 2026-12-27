@@ -772,6 +772,10 @@ def bulk_save_students(request, school_id):
         payload = json.loads(request.body)
         students_data = payload.get("students", [])
 
+        parent_sms_opt_in = (
+            payload.get("parent_sms_opt_in") is True
+        )
+
     except (json.JSONDecodeError, AttributeError, TypeError):
         return JsonResponse({
             "error": "Invalid student data."
@@ -945,6 +949,10 @@ def bulk_save_students(request, school_id):
                     "parent_email": data.get("parent_email") or "",
 
                     "parent_phone": data.get("parent_phone") or "",
+
+                    "parent_whatsapp_opt_in": False,
+
+                    "parent_sms_opt_in": parent_sms_opt_in,
 
                     "student_email": data.get("student_email") or "",
                 }

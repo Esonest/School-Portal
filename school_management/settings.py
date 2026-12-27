@@ -359,6 +359,24 @@ DATA_UPLOAD_MAX_NUMBER_FIELDS = 50000
 
 
 
+SMS_WALLET_PAYSTACK_SECRET_KEY = os.environ.get(
+    "SMS_WALLET_PAYSTACK_SECRET_KEY",
+    ""
+)
+
+
+RUACH_SMS_API_KEY = os.environ.get(
+    "RUACH_SMS_API_KEY",
+    "",
+)
+
+RUACH_SMS_CLIENT_ID = os.environ.get(
+    "RUACH_SMS_CLIENT_ID",
+    "",
+)
+
+
+
 
 
 

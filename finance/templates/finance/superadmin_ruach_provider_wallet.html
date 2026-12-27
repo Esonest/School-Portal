@@ -1,0 +1,825 @@
+
+{% extends "accounts/base.html" %}
+{% load humanize %}
+{% block content %}
+
+<style>
+/* =========================================
+   RUACH PROVIDER WALLET
+========================================= */
+
+.ruach-wallet {
+    --rw-bg: #f4f6fa;
+    --rw-card: #ffffff;
+    --rw-text: #172033;
+    --rw-muted: #64748b;
+    --rw-border: #e2e8f0;
+    --rw-table-head: #f1f5f9;
+    --rw-hover: #f8fafc;
+    --rw-shadow: 0 5px 18px rgba(15, 23, 42, .055);
+
+    color: var(--rw-text);
+    background: var(--rw-bg);
+    padding: 24px;
+    border-radius: 16px;
+}
+
+.dark .ruach-wallet,
+[data-bs-theme="dark"] .ruach-wallet,
+[data-theme="dark"] .ruach-wallet,
+body.dark-mode .ruach-wallet {
+    --rw-bg: #111827;
+    --rw-card: #1e293b;
+    --rw-text: #f1f5f9;
+    --rw-muted: #a8b5c7;
+    --rw-border: #334155;
+    --rw-table-head: #273449;
+    --rw-hover: #29374d;
+    --rw-shadow: 0 5px 18px rgba(0, 0, 0, .18);
+}
+
+.ruach-wallet,
+.ruach-wallet * {
+    box-sizing: border-box;
+}
+
+.ruach-wallet .rw-card {
+    background: var(--rw-card);
+    color: var(--rw-text);
+    border: 1px solid var(--rw-border);
+    border-radius: 15px;
+    box-shadow: var(--rw-shadow);
+    overflow: hidden;
+}
+
+.ruach-wallet .rw-muted {
+    color: var(--rw-muted) !important;
+}
+
+.ruach-wallet .rw-heading {
+    color: var(--rw-text);
+    font-weight: 800;
+    letter-spacing: -.5px;
+}
+
+.ruach-wallet .rw-subheading {
+    color: var(--rw-muted);
+    font-size: .94rem;
+}
+
+.ruach-wallet .rw-balance-card {
+    position: relative;
+    min-height: 155px;
+    padding: 21px;
+    transition: transform .2s ease, box-shadow .2s ease;
+}
+
+.ruach-wallet .rw-balance-card:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 9px 25px rgba(15, 23, 42, .10);
+}
+
+.ruach-wallet .rw-balance-label {
+    color: var(--rw-muted);
+    font-size: .83rem;
+    font-weight: 600;
+    margin-bottom: 12px;
+}
+
+.ruach-wallet .rw-balance-value {
+    color: var(--rw-text);
+    font-size: clamp(1.35rem, 2vw, 1.8rem);
+    font-weight: 800;
+    letter-spacing: -.7px;
+    overflow-wrap: anywhere;
+}
+
+.ruach-wallet .rw-balance-note {
+    color: var(--rw-muted);
+    font-size: .78rem;
+    margin-top: 8px;
+}
+
+.ruach-wallet .rw-icon {
+    width: 43px;
+    height: 43px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 12px;
+    font-size: 1.1rem;
+    margin-bottom: 15px;
+}
+
+.ruach-wallet .rw-blue {
+    background: rgba(59, 130, 246, .13);
+    color: #3b82f6;
+}
+
+.ruach-wallet .rw-green {
+    background: rgba(34, 197, 94, .13);
+    color: #16a34a;
+}
+
+.ruach-wallet .rw-orange {
+    background: rgba(245, 158, 11, .15);
+    color: #d97706;
+}
+
+.ruach-wallet .rw-red {
+    background: rgba(239, 68, 68, .13);
+    color: #ef4444;
+}
+
+.ruach-wallet .rw-positive {
+    color: #16a34a !important;
+}
+
+.ruach-wallet .rw-warning {
+    color: #d97706 !important;
+}
+
+.ruach-wallet .rw-danger {
+    color: #ef4444 !important;
+}
+
+.ruach-wallet .rw-section-title {
+    color: var(--rw-text);
+    font-weight: 750;
+    font-size: 1.05rem;
+    margin: 0;
+}
+
+.ruach-wallet .rw-section-header {
+    padding: 19px 22px;
+    border-bottom: 1px solid var(--rw-border);
+    background: var(--rw-card);
+}
+
+.ruach-wallet .rw-table {
+    color: var(--rw-text);
+    margin-bottom: 0;
+    --bs-table-color: var(--rw-text);
+    --bs-table-bg: var(--rw-card);
+    --bs-table-hover-bg: var(--rw-hover);
+    --bs-table-hover-color: var(--rw-text);
+    --bs-table-border-color: var(--rw-border);
+}
+
+.ruach-wallet .rw-table thead th {
+    background: var(--rw-table-head);
+    color: var(--rw-muted);
+    font-size: .75rem;
+    font-weight: 750;
+    text-transform: uppercase;
+    letter-spacing: .45px;
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--rw-border);
+    white-space: nowrap;
+}
+
+.ruach-wallet .rw-table tbody td {
+    color: var(--rw-text);
+    padding: 14px 16px;
+    border-color: var(--rw-border);
+    font-size: .88rem;
+    vertical-align: middle;
+}
+
+.ruach-wallet .rw-table tbody tr:hover td {
+    background: var(--rw-hover);
+    color: var(--rw-text);
+}
+
+.ruach-wallet .rw-table .rw-secondary {
+    color: var(--rw-muted) !important;
+}
+
+.ruach-wallet .rw-reference {
+    font-family: monospace;
+    font-size: .79rem;
+    overflow-wrap: anywhere;
+}
+
+.ruach-wallet .rw-type {
+    display: inline-block;
+    padding: 6px 10px;
+    border-radius: 30px;
+    background: rgba(100, 116, 139, .14);
+    color: var(--rw-text);
+    font-size: .73rem;
+    font-weight: 700;
+}
+
+.ruach-wallet .rw-summary {
+    padding: 23px;
+}
+
+.ruach-wallet .rw-summary-label {
+    color: var(--rw-muted);
+    font-size: .82rem;
+    font-weight: 600;
+    margin-bottom: 7px;
+}
+
+.ruach-wallet .rw-summary-value {
+    color: var(--rw-text);
+    font-size: 1.45rem;
+    font-weight: 800;
+}
+
+.ruach-wallet .rw-footer {
+    padding: 17px 22px;
+    border-top: 1px solid var(--rw-border);
+    background: var(--rw-card);
+}
+
+.ruach-wallet .rw-empty {
+    color: var(--rw-muted);
+    text-align: center;
+    padding: 35px 15px !important;
+}
+
+.ruach-wallet .rw-alert {
+    background: rgba(59, 130, 246, .09);
+    color: var(--rw-text);
+    border: 1px solid rgba(59, 130, 246, .25);
+    border-radius: 13px;
+    padding: 17px 20px;
+}
+
+.ruach-wallet .rw-alert strong {
+    color: #3b82f6;
+}
+
+.ruach-wallet .rw-back {
+    border: 1px solid var(--rw-border);
+    color: var(--rw-text);
+    border-radius: 9px;
+    padding: 9px 15px;
+    text-decoration: none;
+    font-weight: 600;
+    font-size: .85rem;
+}
+
+.ruach-wallet .rw-back:hover {
+    background: var(--rw-hover);
+    color: var(--rw-text);
+}
+
+.ruach-wallet .rw-pagination {
+    display: flex;
+    gap: 8px;
+}
+
+.ruach-wallet .rw-page-btn {
+    border: 1px solid var(--rw-border);
+    color: var(--rw-text);
+    background: var(--rw-card);
+    padding: 7px 13px;
+    border-radius: 8px;
+    text-decoration: none;
+    font-size: .82rem;
+    font-weight: 600;
+}
+
+.ruach-wallet .rw-page-btn:hover {
+    background: var(--rw-hover);
+    color: var(--rw-text);
+}
+
+.ruach-wallet .rw-stat-card {
+    padding: 18px;
+    height: 100%;
+}
+
+.ruach-wallet .rw-stat-label {
+    color: var(--rw-muted);
+    font-size: .78rem;
+    font-weight: 600;
+}
+
+.ruach-wallet .rw-stat-value {
+    color: var(--rw-text);
+    font-size: 1.55rem;
+    font-weight: 800;
+    margin-top: 7px;
+}
+
+@media (max-width: 767px) {
+    .ruach-wallet {
+        padding: 13px;
+        border-radius: 10px;
+    }
+
+    .ruach-wallet .rw-balance-card {
+        min-height: 0;
+        padding: 17px;
+    }
+
+    .ruach-wallet .rw-summary {
+        padding: 18px;
+    }
+
+    .ruach-wallet .rw-section-header {
+        padding: 16px;
+    }
+
+    .ruach-wallet .rw-stat-card {
+        padding: 14px;
+    }
+}
+</style>
+
+<div class="ruach-wallet">
+
+    <!-- PAGE HEADER -->
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+        <div>
+            <h2 class="rw-heading mb-1">
+                <i class="fas fa-server me-2"></i>
+                Ruach SMS Provider Wallet
+            </h2>
+            <p class="rw-subheading mb-0">
+                Central TECHCENTER SMS provider balance and transaction monitoring.
+            </p>
+        </div>
+
+        <a href="{% url 'superadmin:dashboard' %}" class="rw-back">
+            <i class="fas fa-arrow-left me-2"></i>
+            Back to Dashboard
+        </a>
+    </div>
+
+    <!-- PROVIDER BALANCE CARDS -->
+    <div class="row g-3 mb-4">
+
+        <div class="col-12 col-sm-6 col-xl-3">
+            <div class="rw-card rw-balance-card h-100">
+                <div class="rw-icon rw-blue">
+                    <i class="fas fa-wallet"></i>
+                </div>
+                <div class="rw-balance-label">Total Provider Balance</div>
+                <div class="rw-balance-value">
+                    ₦{{ wallet.balance|floatformat:2|intcomma }}
+                </div>
+                <div class="rw-balance-note">Recorded central balance</div>
+            </div>
+        </div>
+
+        <div class="col-12 col-sm-6 col-xl-3">
+            <div class="rw-card rw-balance-card h-100">
+                <div class="rw-icon rw-green">
+                    <i class="fas fa-check-circle"></i>
+                </div>
+                <div class="rw-balance-label">Available Balance</div>
+                <div class="rw-balance-value rw-positive">
+                    ₦{{ wallet.available_balance|floatformat:2|intcomma }}
+                </div>
+                <div class="rw-balance-note">Available for new SMS submissions</div>
+            </div>
+        </div>
+
+        <div class="col-12 col-sm-6 col-xl-3">
+            <div class="rw-card rw-balance-card h-100">
+                <div class="rw-icon rw-orange">
+                    <i class="fas fa-lock"></i>
+                </div>
+                <div class="rw-balance-label">Reserved Balance</div>
+                <div class="rw-balance-value rw-warning">
+                    ₦{{ wallet.reserved_balance|floatformat:2|intcomma }}
+                </div>
+                <div class="rw-balance-note">Funds reserved for SMS submissions</div>
+            </div>
+        </div>
+
+        <div class="col-12 col-sm-6 col-xl-3">
+            <div class="rw-card rw-balance-card h-100">
+                <div class="rw-icon rw-red">
+                    <i class="fas fa-chart-line"></i>
+                </div>
+                <div class="rw-balance-label">Provider Spending</div>
+                <div class="rw-balance-value rw-danger">
+                    ₦{{ total_provider_spending|floatformat:2|intcomma }}
+                </div>
+                <div class="rw-balance-note">Recorded provider debits</div>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- FUNDING SUMMARY -->
+    <div class="rw-card rw-summary mb-4">
+        <div class="row g-4">
+
+            <div class="col-12 col-md-6">
+                <div class="rw-summary-label">
+                    <i class="fas fa-money-bill-wave me-2"></i>
+                    Total Funding Recorded
+                </div>
+                <div class="rw-summary-value">
+                    ₦{{ total_provider_funding|floatformat:2|intcomma }}
+                </div>
+            </div>
+
+            <div class="col-12 col-md-6">
+                <div class="rw-summary-label">
+                    <i class="fas fa-exchange-alt me-2"></i>
+                    Total Transactions
+                </div>
+                <div class="rw-summary-value">
+                    {{ transaction_count|intcomma }}
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <!-- SMS DELIVERY OVERVIEW -->
+    <div class="mb-4">
+        <h5 class="rw-section-title mb-3">
+            <i class="fas fa-sms me-2"></i>
+            SMS Delivery Overview
+        </h5>
+
+        <div class="row g-3">
+
+            <div class="col-6 col-md-4 col-xl-2">
+                <div class="rw-card rw-stat-card">
+                    <div class="rw-stat-label">Total Messages</div>
+                    <div class="rw-stat-value">
+                        {{ sms_summary.total_messages|default:0|intcomma }}
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-6 col-md-4 col-xl-2">
+                <div class="rw-card rw-stat-card">
+                    <div class="rw-stat-label">SMS Segments</div>
+                    <div class="rw-stat-value">
+                        {{ sms_summary.total_segments|default:0|intcomma }}
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-6 col-md-4 col-xl-2">
+                <div class="rw-card rw-stat-card">
+                    <div class="rw-stat-label">Credits Charged</div>
+                    <div class="rw-stat-value">
+                        {{ sms_summary.total_credits_charged|default:0|intcomma }}
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-6 col-md-4 col-xl-2">
+                <div class="rw-card rw-stat-card">
+                    <div class="rw-stat-label">Pending</div>
+                    <div class="rw-stat-value rw-warning">
+                        {{ sms_summary.pending|default:0|intcomma }}
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-6 col-md-4 col-xl-2">
+                <div class="rw-card rw-stat-card">
+                    <div class="rw-stat-label">Delivered</div>
+                    <div class="rw-stat-value rw-positive">
+                        {{ sms_summary.delivered|default:0|intcomma }}
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-6 col-md-4 col-xl-2">
+                <div class="rw-card rw-stat-card">
+                    <div class="rw-stat-label">Failed</div>
+                    <div class="rw-stat-value rw-danger">
+                        {{ sms_summary.failed|default:0|intcomma }}
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <!-- SMS USAGE BY SCHOOL -->
+    <div class="rw-card mb-4">
+
+        <div class="rw-section-header">
+            <h5 class="rw-section-title">
+                <i class="fas fa-school me-2"></i>
+                SMS Usage by School
+            </h5>
+            <small class="rw-muted">
+                Recipient messages, segments and school credits charged
+            </small>
+        </div>
+
+        <div class="table-responsive">
+            <table class="table table-hover align-middle rw-table">
+                <thead>
+                    <tr>
+                        <th>School</th>
+                        <th>Messages</th>
+                        <th>Segments</th>
+                        <th>Credits Charged</th>
+                        <th>Delivered</th>
+                        <th>Failed</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+                    {% for item in sms_school_usage %}
+                    <tr>
+                        <td class="fw-semibold">
+                            {{ item.school__name|default:"Unknown School" }}
+                        </td>
+                        <td>{{ item.total_messages|default:0|intcomma }}</td>
+                        <td>{{ item.total_segments|default:0|intcomma }}</td>
+                        <td>{{ item.total_credits|default:0|intcomma }}</td>
+                        <td>{{ item.delivered|default:0|intcomma }}</td>
+                        <td>{{ item.failed|default:0|intcomma }}</td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="6" class="rw-empty">
+                            No SMS records yet.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+    </div>
+
+    <!-- SMS RECIPIENT DELIVERY RECORDS -->
+    <div class="rw-card mb-4">
+
+        <div class="rw-section-header">
+            <h5 class="rw-section-title">
+                <i class="fas fa-mobile-alt me-2"></i>
+                SMS Recipient Delivery Records
+            </h5>
+            <small class="rw-muted">
+                Individual SMS recipient submission and delivery status
+            </small>
+        </div>
+
+        <div class="table-responsive">
+            <table class="table table-hover align-middle rw-table">
+                <thead>
+                    <tr>
+                        <th>Date</th>
+                        <th>School</th>
+                        <th>Recipient</th>
+                        <th>Segments</th>
+                        <th>Credits</th>
+                        <th>Provider Message ID</th>
+                        <th>Status</th>
+                        <th>Failure Reason</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+                    {% for sms in sms_logs %}
+                    <tr>
+                        <td class="text-nowrap">
+                            {{ sms.created_at|date:"d M Y, H:i" }}
+                        </td>
+                        <td>{{ sms.school.name|default:"—" }}</td>
+                        <td class="text-nowrap">{{ sms.recipient_phone }}</td>
+                        <td>{{ sms.sms_segments }}</td>
+                        <td>{{ sms.credits_charged|intcomma }}</td>
+                        <td class="rw-reference">
+                            {{ sms.provider_message_id|default:"—" }}
+                        </td>
+                        <td>
+                            <span class="rw-type">
+                                {{ sms.status|title }}
+                            </span>
+                        </td>
+                        <td>{{ sms.failure_reason|default:"—" }}</td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="8" class="rw-empty">
+                            No SMS recipient records yet.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <!-- SMS PAGINATION -->
+        {% if sms_page_obj.has_other_pages %}
+        <div class="rw-footer">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-3">
+
+                <span class="rw-muted small">
+                    Page {{ sms_page_obj.number }}
+                    of {{ sms_page_obj.paginator.num_pages }}
+                </span>
+
+                <div class="rw-pagination">
+
+                    {% if sms_page_obj.has_previous %}
+                    <a class="rw-page-btn"
+                       href="?page={{ page_obj.number }}&sms_page={{ sms_page_obj.previous_page_number }}">
+                        <i class="fas fa-chevron-left me-1"></i>
+                        Previous
+                    </a>
+                    {% endif %}
+
+                    {% if sms_page_obj.has_next %}
+                    <a class="rw-page-btn"
+                       href="?page={{ page_obj.number }}&sms_page={{ sms_page_obj.next_page_number }}">
+                        Next
+                        <i class="fas fa-chevron-right ms-1"></i>
+                    </a>
+                    {% endif %}
+
+                </div>
+            </div>
+        </div>
+        {% endif %}
+
+    </div>
+
+    <!-- PROVIDER COST BY SCHOOL -->
+    <div class="rw-card mb-4">
+
+        <div class="rw-section-header">
+            <h5 class="rw-section-title">
+                <i class="fas fa-school me-2"></i>
+                Provider SMS Cost by School
+            </h5>
+            <small class="rw-muted">
+                Provider costs recorded against each school
+            </small>
+        </div>
+
+        <div class="table-responsive">
+            <table class="table table-hover align-middle rw-table">
+                <thead>
+                    <tr>
+                        <th>School</th>
+                        <th class="text-end">Provider Cost</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+                    {% for item in school_usage %}
+                    <tr>
+                        <td class="fw-semibold">{{ item.school__name }}</td>
+                        <td class="text-end fw-bold text-nowrap">
+                            ₦{{ item.total_spent|floatformat:2|intcomma }}
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="2" class="rw-empty">
+                            <i class="fas fa-chart-bar fa-2x mb-2 d-block"></i>
+                            No provider spending has been recorded yet.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+    </div>
+
+    <!-- PROVIDER TRANSACTION HISTORY -->
+    <div class="rw-card mb-4">
+
+        <div class="rw-section-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div>
+                <h5 class="rw-section-title">
+                    <i class="fas fa-history me-2"></i>
+                    Provider Transaction History
+                </h5>
+                <small class="rw-muted">
+                    Latest 30 transactions per page
+                </small>
+            </div>
+
+            <span class="rw-type">
+                {{ transaction_count|intcomma }} Transactions
+            </span>
+        </div>
+
+        <div class="table-responsive">
+            <table class="table table-hover align-middle rw-table">
+                <thead>
+                    <tr>
+                        <th>Date</th>
+                        <th>Type</th>
+                        <th>School</th>
+                        <th>Reference</th>
+                        <th class="text-end">Amount</th>
+                        <th class="text-end">Balance After</th>
+                        <th>Description</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+                    {% for item in transactions %}
+                    <tr>
+                        <td class="text-nowrap">
+                            {{ item.created_at|date:"d M Y, h:i A" }}
+                        </td>
+
+                        <td>
+                            <span class="rw-type">
+                                {{ item.get_transaction_type_display }}
+                            </span>
+                        </td>
+
+                        <td>
+                            {% if item.school %}
+                                {{ item.school.name }}
+                            {% else %}
+                                <span class="rw-secondary">TECHCENTER</span>
+                            {% endif %}
+                        </td>
+
+                        <td class="rw-reference">
+                            {{ item.reference }}
+                        </td>
+
+                        <td class="text-end fw-bold text-nowrap">
+                            ₦{{ item.amount|floatformat:2|intcomma }}
+                        </td>
+
+                        <td class="text-end text-nowrap">
+                            ₦{{ item.balance_after|floatformat:2|intcomma }}
+                        </td>
+
+                        <td>{{ item.description|default:"—" }}</td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="7" class="rw-empty">
+                            <i class="fas fa-receipt fa-2x mb-2 d-block"></i>
+                            No provider transactions recorded yet.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <!-- PROVIDER TRANSACTION PAGINATION -->
+        {% if page_obj.has_other_pages %}
+        <div class="rw-footer">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-3">
+
+                <span class="rw-muted small">
+                    Page {{ page_obj.number }}
+                    of {{ page_obj.paginator.num_pages }}
+                </span>
+
+                <div class="rw-pagination">
+
+                    {% if page_obj.has_previous %}
+                    <a href="?page={{ page_obj.previous_page_number }}&sms_page={{ sms_page_obj.number }}"
+                       class="rw-page-btn">
+                        <i class="fas fa-chevron-left me-1"></i>
+                        Previous
+                    </a>
+                    {% endif %}
+
+                    {% if page_obj.has_next %}
+                    <a href="?page={{ page_obj.next_page_number }}&sms_page={{ sms_page_obj.number }}"
+                       class="rw-page-btn">
+                        Next
+                        <i class="fas fa-chevron-right ms-1"></i>
+                    </a>
+                    {% endif %}
+
+                </div>
+            </div>
+        </div>
+        {% endif %}
+
+    </div>
+
+    <!-- ACCOUNTING NOTICE -->
+    <div class="rw-alert mt-4">
+        <div class="d-flex gap-3 align-items-start">
+            <i class="fas fa-info-circle mt-1"></i>
+            <div>
+                <strong>Provider balance notice</strong>
+                <div class="small mt-1">
+                    These figures represent transactions recorded in TECHCENTER's
+                    internal provider ledger. They are not a live confirmation of
+                    the actual Ruach account balance.
+                </div>
+            </div>
+        </div>
+    </div>
+
+</div>
+
+{% endblock %}

@@ -338,6 +338,62 @@
 
         </div>
 
+        <!-- SMS SETTINGS -->
+
+<div class="mt-6 border-t border-gray-200 pt-5">
+
+    <h4 class="font-semibold text-gray-800 mb-3">
+        SMS Notification Settings
+    </h4>
+
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+
+        <div>
+            {{ form.sms_sender_id.label_tag }}
+            {{ form.sms_sender_id }}
+
+            <p class="text-xs text-gray-500 mt-1">
+                Enter the Sender ID registered and approved by Ruach.
+            </p>
+
+            {% for error in form.sms_sender_id.errors %}
+                <p class="text-red-600 text-sm">{{ error }}</p>
+            {% endfor %}
+        </div>
+
+    </div>
+
+    <div class="flex flex-col gap-4 mt-5">
+
+        <label class="flex items-center gap-2">
+            {{ form.sms_sender_id_approved }}
+            <span class="text-gray-700">
+                Sender ID approved by Ruach
+            </span>
+        </label>
+
+        {% for error in form.sms_sender_id_approved.errors %}
+            <p class="text-red-600 text-sm">{{ error }}</p>
+        {% endfor %}
+
+        <label class="flex items-center gap-2">
+            {{ form.sms_enabled }}
+            <span class="text-gray-700">
+                Enable SMS Notifications for this school
+            </span>
+        </label>
+
+        {% for error in form.sms_enabled.errors %}
+            <p class="text-red-600 text-sm">{{ error }}</p>
+        {% endfor %}
+
+    </div>
+
+    <p class="text-xs text-amber-700 mt-3">
+        SMS can only be enabled after Ruach has approved the school's Sender ID.
+    </p>
+
+</div>
 
         <!-- ========================================= -->
         <!-- PAYMENT SETTINGS -->

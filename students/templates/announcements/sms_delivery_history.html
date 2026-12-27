@@ -1,0 +1,651 @@
+
+{% extends "accounts/base.html" %}
+
+{% block content %}
+
+<style>
+    .sms-history {
+        --sms-bg: #f5f7fb;
+        --sms-card: #ffffff;
+        --sms-text: #172033;
+        --sms-muted: #64748b;
+        --sms-border: #e2e8f0;
+        --sms-header: #f1f5f9;
+        --sms-hover: #f8fafc;
+
+        color: var(--sms-text);
+        background: var(--sms-bg);
+        padding: 26px;
+        border-radius: 18px;
+        min-height: 80vh;
+    }
+
+    .sms-history * {
+        box-sizing: border-box;
+    }
+
+    .sms-history .sms-card {
+        background: var(--sms-card);
+        color: var(--sms-text);
+        border: 1px solid var(--sms-border);
+        border-radius: 15px;
+        box-shadow: 0 4px 15px rgba(15, 23, 42, .04);
+    }
+
+    .sms-history .sms-muted {
+        color: var(--sms-muted) !important;
+    }
+
+    .sms-history .sms-heading {
+        color: var(--sms-text);
+        font-weight: 750;
+        letter-spacing: -.5px;
+    }
+
+    .sms-history .sms-stat {
+        padding: 20px;
+        height: 100%;
+        transition: transform .2s ease, box-shadow .2s ease;
+    }
+
+    .sms-history .sms-stat:hover {
+        transform: translateY(-3px);
+        box-shadow: 0 8px 22px rgba(15, 23, 42, .08);
+    }
+
+    .sms-history .sms-stat-label {
+        font-size: 12px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: .6px;
+        color: var(--sms-muted);
+    }
+
+    .sms-history .sms-stat-number {
+        font-size: 30px;
+        font-weight: 800;
+        margin-top: 10px;
+        line-height: 1.2;
+        color: var(--sms-text);
+    }
+
+    .sms-history .sms-icon {
+        width: 43px;
+        height: 43px;
+        border-radius: 12px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 17px;
+    }
+
+    .sms-history .sms-input {
+        background: var(--sms-card);
+        color: var(--sms-text);
+        border: 1px solid var(--sms-border);
+        min-height: 45px;
+    }
+
+    .sms-history .sms-input:focus {
+        background: var(--sms-card);
+        color: var(--sms-text);
+        border-color: #3b82f6;
+        box-shadow: 0 0 0 3px rgba(59, 130, 246, .13);
+    }
+
+    .sms-history .sms-input::placeholder {
+        color: var(--sms-muted);
+        opacity: 1;
+    }
+
+    .sms-history .sms-table {
+        color: var(--sms-text);
+        margin-bottom: 0;
+        min-width: 1100px;
+    }
+
+    .sms-history .sms-table thead th {
+        background: var(--sms-header);
+        color: var(--sms-text);
+        font-size: 11px;
+        text-transform: uppercase;
+        letter-spacing: .5px;
+        font-weight: 750;
+        padding: 15px 13px;
+        border-bottom: 1px solid var(--sms-border);
+        white-space: nowrap;
+    }
+
+    .sms-history .sms-table tbody td {
+        color: var(--sms-text);
+        padding: 15px 13px;
+        border-color: var(--sms-border);
+        vertical-align: middle;
+        font-size: 13px;
+    }
+
+    .sms-history .sms-table tbody tr:hover td {
+        background: var(--sms-hover);
+    }
+
+    .sms-history .sms-status {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 6px 10px;
+        border-radius: 30px;
+        font-size: 11px;
+        font-weight: 750;
+        white-space: nowrap;
+    }
+
+    .sms-history .status-pending {
+        background: #fef3c7;
+        color: #92400e;
+    }
+
+    .sms-history .status-submitted {
+        background: #dbeafe;
+        color: #1e40af;
+    }
+
+    .sms-history .status-delivered {
+        background: #dcfce7;
+        color: #166534;
+    }
+
+    .sms-history .status-failed {
+        background: #fee2e2;
+        color: #991b1b;
+    }
+
+    .sms-history .status-other {
+        background: #e2e8f0;
+        color: #334155;
+    }
+
+    .sms-history .sms-pagination .page-link {
+        background: var(--sms-card);
+        color: var(--sms-text);
+        border-color: var(--sms-border);
+    }
+
+    .sms-history .sms-pagination .page-link:hover {
+        background: var(--sms-header);
+    }
+
+    .sms-history .sms-empty {
+        padding: 55px 20px;
+        text-align: center;
+        color: var(--sms-muted);
+    }
+
+    .sms-history .sms-empty i {
+        font-size: 42px;
+        margin-bottom: 15px;
+        color: var(--sms-muted);
+    }
+
+    @media (prefers-color-scheme: dark) {
+        .sms-history {
+            --sms-bg: #111827;
+            --sms-card: #1f2937;
+            --sms-text: #f1f5f9;
+            --sms-muted: #cbd5e1;
+            --sms-border: #374151;
+            --sms-header: #273449;
+            --sms-hover: #293548;
+        }
+
+        .sms-history .sms-stat {
+            box-shadow: none;
+        }
+
+        .sms-history .status-pending {
+            background: #78350f;
+            color: #fde68a;
+        }
+
+        .sms-history .status-submitted {
+            background: #1e3a8a;
+            color: #bfdbfe;
+        }
+
+        .sms-history .status-delivered {
+            background: #14532d;
+            color: #bbf7d0;
+        }
+
+        .sms-history .status-failed {
+            background: #7f1d1d;
+            color: #fecaca;
+        }
+
+        .sms-history .status-other {
+            background: #374151;
+            color: #e5e7eb;
+        }
+
+        .sms-history .sms-table .text-danger {
+            color: #fca5a5 !important;
+        }
+
+        .sms-history .sms-table .text-muted {
+            color: var(--sms-muted) !important;
+        }
+    }
+
+    @media (max-width: 767px) {
+        .sms-history {
+            padding: 14px;
+        }
+
+        .sms-history .sms-heading {
+            font-size: 23px;
+        }
+
+        .sms-history .sms-stat {
+            padding: 15px;
+        }
+
+        .sms-history .sms-stat-number {
+            font-size: 25px;
+        }
+    }
+</style>
+
+
+<div class="sms-history">
+
+    <!-- HEADER -->
+
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+
+        <div>
+            <div class="d-flex align-items-center gap-2 mb-2">
+                <div class="sms-icon"
+                     style="background:#dbeafe;color:#1d4ed8;">
+                    <i class="fas fa-comment-alt"></i>
+                </div>
+
+                <span class="sms-muted small fw-semibold">
+                    COMMUNICATION MANAGEMENT
+                </span>
+            </div>
+
+            <h3 class="sms-heading mb-1">
+                SMS Delivery History
+            </h3>
+
+            <p class="sms-muted mb-0">
+                Monitor recipients, delivery statuses and SMS credits.
+            </p>
+        </div>
+
+        <a href="{% url 'students:announcement_list' %}"
+           class="btn btn-outline-primary">
+            <i class="fas fa-arrow-left me-2"></i>
+            Back to Announcements
+        </a>
+
+    </div>
+
+
+    <!-- SUMMARY CARDS -->
+
+    <div class="row g-3 mb-4">
+
+        <div class="col-6 col-md">
+            <div class="sms-card sms-stat">
+                <div class="d-flex justify-content-between align-items-center">
+                    <span class="sms-stat-label">Total Records</span>
+                    <div class="sms-icon"
+                         style="background:#dbeafe;color:#1d4ed8;">
+                        <i class="fas fa-list"></i>
+                    </div>
+                </div>
+                <div class="sms-stat-number">{{ summary.total }}</div>
+                <small class="sms-muted">All recipients</small>
+            </div>
+        </div>
+
+        <div class="col-6 col-md">
+            <div class="sms-card sms-stat">
+                <div class="d-flex justify-content-between align-items-center">
+                    <span class="sms-stat-label">Pending</span>
+                    <div class="sms-icon"
+                         style="background:#fef3c7;color:#92400e;">
+                        <i class="fas fa-clock"></i>
+                    </div>
+                </div>
+                <div class="sms-stat-number">{{ summary.pending }}</div>
+                <small class="sms-muted">Awaiting submission</small>
+            </div>
+        </div>
+
+        <div class="col-6 col-md">
+            <div class="sms-card sms-stat">
+                <div class="d-flex justify-content-between align-items-center">
+                    <span class="sms-stat-label">Submitted</span>
+                    <div class="sms-icon"
+                         style="background:#dbeafe;color:#1d4ed8;">
+                        <i class="fas fa-paper-plane"></i>
+                    </div>
+                </div>
+                <div class="sms-stat-number">{{ summary.submitted }}</div>
+                <small class="sms-muted">Accepted by provider</small>
+            </div>
+        </div>
+
+        <div class="col-6 col-md">
+            <div class="sms-card sms-stat">
+                <div class="d-flex justify-content-between align-items-center">
+                    <span class="sms-stat-label">Delivered</span>
+                    <div class="sms-icon"
+                         style="background:#dcfce7;color:#166534;">
+                        <i class="fas fa-check-circle"></i>
+                    </div>
+                </div>
+                <div class="sms-stat-number">{{ summary.delivered }}</div>
+                <small class="sms-muted">Successfully delivered</small>
+            </div>
+        </div>
+
+        <div class="col-6 col-md">
+            <div class="sms-card sms-stat">
+                <div class="d-flex justify-content-between align-items-center">
+                    <span class="sms-stat-label">Failed</span>
+                    <div class="sms-icon"
+                         style="background:#fee2e2;color:#991b1b;">
+                        <i class="fas fa-times-circle"></i>
+                    </div>
+                </div>
+                <div class="sms-stat-number">{{ summary.failed }}</div>
+                <small class="sms-muted">Unsuccessful messages</small>
+            </div>
+        </div>
+
+    </div>
+
+
+    <!-- SEARCH AND FILTER -->
+
+    <div class="sms-card mb-4">
+        <div class="p-3 p-md-4">
+
+            <div class="d-flex align-items-center gap-2 mb-3">
+                <i class="fas fa-filter text-primary"></i>
+                <strong>Search and Filter Records</strong>
+            </div>
+
+            <form method="GET" class="row g-3">
+
+                <div class="col-md-6">
+                    <input
+                        type="text"
+                        name="q"
+                        class="form-control sms-input"
+                        placeholder="Search phone, announcement or provider ID"
+                        value="{{ search }}"
+                    >
+                </div>
+
+                <div class="col-md-3">
+                    <select name="status" class="form-select sms-input">
+                        <option value="">All statuses</option>
+
+                        <option value="pending"
+                            {% if status_filter == "pending" %}selected{% endif %}>
+                            Pending
+                        </option>
+
+                        <option value="submitted"
+                            {% if status_filter == "submitted" %}selected{% endif %}>
+                            Submitted
+                        </option>
+
+                        <option value="delivered"
+                            {% if status_filter == "delivered" %}selected{% endif %}>
+                            Delivered
+                        </option>
+
+                        <option value="failed"
+                            {% if status_filter == "failed" %}selected{% endif %}>
+                            Failed
+                        </option>
+                    </select>
+                </div>
+
+                <div class="col-md-3 d-flex gap-2">
+                    <button type="submit" class="btn btn-primary flex-grow-1">
+                        <i class="fas fa-search me-1"></i>
+                        Search
+                    </button>
+
+                    <a href="{% url 'students:sms_delivery_history' %}"
+                       class="btn btn-outline-secondary">
+                        Reset
+                    </a>
+                </div>
+
+            </form>
+
+        </div>
+    </div>
+
+
+    <!-- DELIVERY TABLE -->
+
+    <div class="sms-card overflow-hidden">
+
+        <div class="p-3 p-md-4 d-flex flex-wrap justify-content-between align-items-center gap-2">
+
+            <div>
+                <h5 class="sms-heading mb-1">
+                    Individual SMS Records
+                </h5>
+
+                <small class="sms-muted">
+                    Detailed recipient and delivery information
+                </small>
+            </div>
+
+            <span class="sms-muted small">
+                {{ page_obj.paginator.count }} record(s)
+            </span>
+
+        </div>
+
+        <div class="table-responsive">
+
+            <table class="table sms-table">
+
+                <thead>
+                    <tr>
+                        <th>Date</th>
+
+                        {% if is_superadmin %}
+                            <th>School</th>
+                        {% endif %}
+
+                        <th>Announcement</th>
+                        <th>Recipient</th>
+                        <th>Segments</th>
+                        <th>Credits</th>
+                        <th>Provider ID</th>
+                        <th>Status</th>
+                        <th>Failure Reason</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+
+                    {% for log in logs %}
+
+                        <tr>
+
+                            <td>
+                                <strong>
+                                    {{ log.created_at|date:"d M Y" }}
+                                </strong>
+                                <br>
+                                <small class="sms-muted">
+                                    {{ log.created_at|time:"h:i A" }}
+                                </small>
+                            </td>
+
+                            {% if is_superadmin %}
+                                <td>
+                                    <strong>{{ log.school.name }}</strong>
+                                </td>
+                            {% endif %}
+
+                            <td>
+                                {{ log.announcement }}
+                            </td>
+
+                            <td>
+                                <strong>{{ log.recipient_phone }}</strong>
+                            </td>
+
+                            <td>{{ log.sms_segments }}</td>
+
+                            <td>
+                                <strong>{{ log.credits_required }}</strong>
+                            </td>
+
+                            <td>
+                                {% if log.provider_message_id %}
+                                    <small>{{ log.provider_message_id }}</small>
+                                {% else %}
+                                    <span class="sms-muted">Not available</span>
+                                {% endif %}
+                            </td>
+
+                            <td>
+                                {% if log.status == "pending" %}
+                                    <span class="sms-status status-pending">
+                                        <i class="fas fa-clock"></i>
+                                        Pending
+                                    </span>
+
+                                {% elif log.status == "submitted" %}
+                                    <span class="sms-status status-submitted">
+                                        <i class="fas fa-paper-plane"></i>
+                                        Submitted
+                                    </span>
+
+                                {% elif log.status == "delivered" %}
+                                    <span class="sms-status status-delivered">
+                                        <i class="fas fa-check-circle"></i>
+                                        Delivered
+                                    </span>
+
+                                {% elif log.status == "failed" %}
+                                    <span class="sms-status status-failed">
+                                        <i class="fas fa-times-circle"></i>
+                                        Failed
+                                    </span>
+
+                                {% else %}
+                                    <span class="sms-status status-other">
+                                        {{ log.get_status_display }}
+                                    </span>
+                                {% endif %}
+                            </td>
+
+                            <td>
+                                {% if log.failure_reason %}
+                                    <small class="text-danger">
+                                        {{ log.failure_reason|truncatechars:100 }}
+                                    </small>
+                                {% else %}
+                                    <span class="sms-muted">—</span>
+                                {% endif %}
+                            </td>
+
+                        </tr>
+
+                    {% empty %}
+
+                        <tr>
+                            <td colspan="9">
+                                <div class="sms-empty">
+                                    <i class="fas fa-comment-slash"></i>
+                                    <h5 class="sms-heading">
+                                        No SMS Records Found
+                                    </h5>
+                                    <p class="mb-0">
+                                        SMS recipient records will appear here
+                                        when announcements are processed.
+                                    </p>
+                                </div>
+                            </td>
+                        </tr>
+
+                    {% endfor %}
+
+                </tbody>
+
+            </table>
+
+        </div>
+
+
+        <!-- PAGINATION -->
+
+        {% if page_obj.has_other_pages %}
+
+            <div class="p-3 p-md-4 border-top"
+                 style="border-color:var(--sms-border)!important;">
+
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-3">
+
+                    <small class="sms-muted">
+                        Page {{ page_obj.number }}
+                        of {{ page_obj.paginator.num_pages }}
+                    </small>
+
+                    <nav aria-label="SMS history pagination">
+
+                        <ul class="pagination pagination-sm sms-pagination mb-0">
+
+                            {% if page_obj.has_previous %}
+                                <li class="page-item">
+                                    <a class="page-link"
+                                       href="?page={{ page_obj.previous_page_number }}&q={{ search|urlencode }}&status={{ status_filter|urlencode }}">
+                                        Previous
+                                    </a>
+                                </li>
+                            {% endif %}
+
+                            {% if page_obj.has_next %}
+                                <li class="page-item">
+                                    <a class="page-link"
+                                       href="?page={{ page_obj.next_page_number }}&q={{ search|urlencode }}&status={{ status_filter|urlencode }}">
+                                        Next
+                                    </a>
+                                </li>
+                            {% endif %}
+
+                        </ul>
+
+                    </nav>
+
+                </div>
+
+            </div>
+
+        {% endif %}
+
+    </div>
+
+    <div class="text-center mt-4">
+        <small class="sms-muted">
+            TECHCENTER School Portal · SMS Communication Management
+        </small>
+    </div>
+
+</div>
+
+{% endblock %}

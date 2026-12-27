@@ -2887,3 +2887,667 @@ def create_admission_invoice(request):
             "admission_mode": True,
         }
     )
+
+
+import uuid
+import hmac
+import hashlib
+import json
+import requests
+
+from decimal import Decimal, InvalidOperation
+
+from django.conf import settings
+from django.contrib.auth.decorators import login_required
+from django.db import transaction
+from django.http import JsonResponse, HttpResponse
+from django.urls import reverse
+from django.utils import timezone
+from django.views.decorators.csrf import csrf_exempt
+
+from .models import (
+    SMSWallet,
+    SMSWalletFunding,
+    SMSWalletTransaction,
+)
+
+
+# ==========================================================
+# CENTRAL PAYSTACK SMS WALLET FUNDING
+# ESONEST VOCATIONAL AND TECHNICAL LIMITED
+# ==========================================================
+
+SMS_PAYSTACK_BASE_URL = "https://api.paystack.co"
+
+
+def get_sms_paystack_headers():
+    secret = getattr(
+        settings,
+        "SMS_WALLET_PAYSTACK_SECRET_KEY",
+        ""
+    )
+
+    if not secret:
+        raise ValueError("Central SMS Paystack key is not configured.")
+
+    return {
+        "Authorization": f"Bearer {secret}",
+        "Content-Type": "application/json",
+    }
+
+
+@login_required
+def initialize_sms_wallet_funding(request):
+
+    if request.method != "POST":
+        return JsonResponse(
+            {"status": "error", "message": "POST request required."},
+            status=405
+        )
+
+    school = getattr(request.user, "school", None)
+
+    if not school:
+        return JsonResponse(
+            {"status": "error", "message": "Your account is not linked to a school."},
+            status=403
+        )
+
+    try:
+        amount = Decimal(
+            str(request.POST.get("amount", "")).strip()
+        ).quantize(Decimal("0.01"))
+
+    except (InvalidOperation, TypeError):
+        return JsonResponse(
+            {"status": "error", "message": "Enter a valid funding amount."},
+            status=400
+        )
+
+    if amount <= Decimal("0.00"):
+        return JsonResponse(
+            {"status": "error", "message": "Funding amount must be greater than zero."},
+            status=400
+        )
+
+    email = (
+        request.user.email
+        or school.notification_email
+        or "techcenter652@gmail.com"
+    )
+
+    reference = f"SMS-{school.id}-{uuid.uuid4().hex.upper()}"
+
+    funding = SMSWalletFunding.objects.create(
+        school=school,
+        reference=reference,
+        amount=amount,
+        status="pending",
+        metadata={
+            "school_id": school.id,
+            "school_name": school.name,
+            "purpose": "SMS wallet funding",
+        }
+    )
+
+    callback_url = request.build_absolute_uri(
+        reverse("finance:sms_wallet_funding_callback")
+    )
+
+    payload = {
+        "email": email,
+        "amount": int(amount * 100),
+        "reference": reference,
+        "callback_url": callback_url,
+        "metadata": {
+            "funding_reference": reference,
+            "school_id": school.id,
+            "purpose": "sms_wallet_funding",
+        },
+    }
+
+    try:
+        response = requests.post(
+            f"{SMS_PAYSTACK_BASE_URL}/transaction/initialize",
+            headers=get_sms_paystack_headers(),
+            json=payload,
+            timeout=20,
+        )
+
+        result = response.json()
+
+        if not response.ok or not result.get("status"):
+            funding.status = "failed"
+            funding.metadata = {
+                **funding.metadata,
+                "initialization_error": result,
+            }
+            funding.save(update_fields=["status", "metadata"])
+
+            return JsonResponse(
+                {
+                    "status": "error",
+                    "message": result.get(
+                        "message",
+                        "Could not initialize Paystack payment."
+                    ),
+                },
+                status=400
+            )
+
+        return JsonResponse({
+            "status": "success",
+            "authorization_url": result["data"]["authorization_url"],
+            "reference": reference,
+        })
+
+    except requests.RequestException:
+        return JsonResponse(
+            {
+                "status": "error",
+                "message": "Unable to contact Paystack. Please try again.",
+            },
+            status=502
+        )
+
+
+def credit_sms_wallet_after_verified_payment(funding, paystack_data):
+
+    # Confirm the transaction details match the pending funding record.
+    if paystack_data.get("status") != "success":
+        return False
+
+    if paystack_data.get("reference") != funding.reference:
+        return False
+
+    if paystack_data.get("currency") != "NGN":
+        return False
+
+    expected_kobo = int(funding.amount * 100)
+
+    if int(paystack_data.get("amount", 0)) != expected_kobo:
+        return False
+
+    with transaction.atomic():
+
+        locked_funding = (
+            SMSWalletFunding.objects
+            .select_for_update()
+            .get(pk=funding.pk)
+        )
+
+        # A callback and webhook may arrive for the same payment.
+        if locked_funding.status == "success":
+            return True
+
+        wallet, _ = SMSWallet.objects.get_or_create(
+            school=locked_funding.school
+        )
+
+        wallet = (
+            SMSWallet.objects
+            .select_for_update()
+            .get(pk=wallet.pk)
+        )
+
+        before = wallet.balance
+        after = before + locked_funding.amount
+
+        wallet.balance = after
+        wallet.save(update_fields=["balance", "updated_at"])
+
+        SMSWalletTransaction.objects.create(
+            wallet=wallet,
+            funding=locked_funding,
+            transaction_type="credit",
+            amount=locked_funding.amount,
+            balance_before=before,
+            balance_after=after,
+            description="SMS wallet funding via Esonest Paystack account.",
+        )
+
+        locked_funding.status = "success"
+        locked_funding.paystack_transaction_id = str(
+            paystack_data.get("id", "")
+        )
+        locked_funding.paid_at = timezone.now()
+        locked_funding.metadata = {
+            **locked_funding.metadata,
+            "paystack_channel": paystack_data.get("channel"),
+        }
+
+        locked_funding.save(
+            update_fields=[
+                "status",
+                "paystack_transaction_id",
+                "paid_at",
+                "metadata",
+            ]
+        )
+
+    return True
+
+
+def verify_sms_paystack_reference(reference):
+
+    response = requests.get(
+        f"{SMS_PAYSTACK_BASE_URL}/transaction/verify/{reference}",
+        headers=get_sms_paystack_headers(),
+        timeout=20,
+    )
+
+    result = response.json()
+
+    if not response.ok or not result.get("status"):
+        return None
+
+    return result.get("data")
+
+
+@login_required
+def sms_wallet_funding_callback(request):
+
+    reference = request.GET.get("reference")
+
+    if not reference:
+        return JsonResponse(
+            {"status": "error", "message": "Missing payment reference."},
+            status=400
+        )
+
+    school = getattr(request.user, "school", None)
+
+    funding = SMSWalletFunding.objects.filter(
+        reference=reference,
+        school=school
+    ).first()
+
+    if not funding:
+        return JsonResponse(
+            {"status": "error", "message": "Funding record not found."},
+            status=404
+        )
+
+    try:
+        paystack_data = verify_sms_paystack_reference(reference)
+
+        if not paystack_data:
+            return JsonResponse(
+                {"status": "error", "message": "Payment verification failed."},
+                status=400
+            )
+
+        if not credit_sms_wallet_after_verified_payment(
+            funding,
+            paystack_data
+        ):
+            return JsonResponse(
+                {"status": "error", "message": "Payment details could not be confirmed."},
+                status=400
+            )
+
+        return JsonResponse({
+            "status": "success",
+            "message": "SMS wallet funded successfully.",
+            "balance": str(funding.school.sms_wallet.balance),
+        })
+
+    except requests.RequestException:
+        return JsonResponse(
+            {"status": "error", "message": "Unable to verify payment with Paystack."},
+            status=502
+        )
+
+
+@csrf_exempt
+def sms_wallet_paystack_webhook(request):
+
+    if request.method != "POST":
+        return HttpResponse(status=405)
+
+    secret = getattr(
+        settings,
+        "SMS_WALLET_PAYSTACK_SECRET_KEY",
+        ""
+    )
+
+    if not secret:
+        return HttpResponse(status=500)
+
+    payload = request.body
+    signature = request.headers.get("X-Paystack-Signature", "")
+
+    expected_signature = hmac.new(
+        secret.encode("utf-8"),
+        payload,
+        hashlib.sha512
+    ).hexdigest()
+
+    if not hmac.compare_digest(expected_signature, signature):
+        return HttpResponse(status=400)
+
+    try:
+        event = json.loads(payload)
+    except (ValueError, TypeError):
+        return HttpResponse(status=400)
+
+    if event.get("event") != "charge.success":
+        return HttpResponse(status=200)
+
+    data = event.get("data") or {}
+    reference = data.get("reference")
+
+    if not reference:
+        return HttpResponse(status=200)
+
+    funding = SMSWalletFunding.objects.filter(
+        reference=reference
+    ).first()
+
+    # This is not an SMS wallet payment. Leave other Paystack events alone.
+    if not funding:
+        return HttpResponse(status=200)
+
+    try:
+        # Verify directly with Paystack before crediting the wallet.
+        verified_data = verify_sms_paystack_reference(reference)
+
+        if not verified_data:
+            return HttpResponse(status=200)
+
+        credit_sms_wallet_after_verified_payment(
+            funding,
+            verified_data
+        )
+
+    except requests.RequestException:
+        # Paystack can retry the webhook.
+        return HttpResponse(status=500)
+
+    return HttpResponse(status=200)
+
+
+@login_required
+def sms_wallet_dashboard(request):
+    from decimal import Decimal
+    from .models import SMSWallet, SMSWalletTransaction
+
+    school = getattr(request.user, "school", None)
+
+    if not school:
+        messages.error(request, "Your account is not linked to a school.")
+        return redirect("dashboard")
+
+    is_authorized = (
+        getattr(request.user, "is_superadmin", False)
+        or getattr(request.user, "is_schooladmin", False)
+        or getattr(request.user, "is_accountant_user", False)
+        or "accountant" in getattr(request.user, "roles", [])
+    )
+
+    if not is_authorized:
+        messages.error(
+            request,
+            "You are not authorised to access the SMS wallet."
+        )
+        return redirect("dashboard")
+
+    wallet, _ = SMSWallet.objects.get_or_create(school=school)
+
+    transactions = SMSWalletTransaction.objects.filter(
+        wallet=wallet
+    ).order_by("-created_at")[:50]
+
+    # Internal conversion:
+    # ₦1 = 4 SMS Credits
+    SMS_CREDIT_RATE = Decimal("4")
+
+    total_credits = int(wallet.balance * SMS_CREDIT_RATE)
+
+    reserved_credits = int(
+        wallet.reserved_balance * SMS_CREDIT_RATE
+    )
+
+    available_credits = int(
+        wallet.available_balance * SMS_CREDIT_RATE
+    )
+    
+    for transaction in transactions:
+        transaction.display_amount_credits = int(
+            transaction.amount * Decimal("4")
+        )
+
+        transaction.display_balance_credits = int(
+            transaction.balance_after * Decimal("4")
+        )
+    return render(
+        request,
+        "finance/sms_wallet.html",
+        {
+            "school": school,
+            "wallet": wallet,
+            "transactions": transactions,
+            "total_credits": total_credits,
+            "reserved_credits": reserved_credits,
+            "available_credits": available_credits,
+        },
+    )
+
+
+
+from django.contrib.auth.decorators import login_required, user_passes_test
+from django.core.paginator import Paginator
+from django.db.models import Sum
+from django.shortcuts import render
+
+from finance.models import SMSWallet, SMSWalletFunding, SMSWalletTransaction
+
+
+@login_required
+@user_passes_test(
+    lambda u: getattr(u, "role", "") == "superadmin"
+    or getattr(u, "is_superadmin", False)
+)
+def superadmin_sms_wallet_activities(request):
+
+    wallets = SMSWallet.objects.select_related("school").order_by("school_id")
+
+    transactions = (
+        SMSWalletTransaction.objects
+        .select_related("wallet__school", "funding")
+        .order_by("-created_at")
+    )
+
+    fundings = (
+        SMSWalletFunding.objects
+        .select_related("school")
+        .order_by("-created_at")
+    )
+
+    total_wallet_balance = (
+        SMSWallet.objects.aggregate(total=Sum("balance"))["total"] or 0
+    )
+
+    total_successful_funding = (
+        SMSWalletFunding.objects.filter(status="success")
+        .aggregate(total=Sum("amount"))["total"] or 0
+    )
+
+    paginator = Paginator(transactions, 50)
+    page_obj = paginator.get_page(request.GET.get("page"))
+
+    context = {
+        "wallets": wallets,
+        "transactions": page_obj,
+        "page_obj": page_obj,
+        "fundings": fundings[:50],
+        "total_wallet_balance": total_wallet_balance,
+        "total_successful_funding": total_successful_funding,
+        "school_wallet_count": wallets.count(),
+        "transaction_count": transactions.count(),
+    }
+
+    return render(
+        request,
+        "finance/superadmin_sms_wallet_activities.html",
+        context,
+    )
+
+from django.db.models import Sum, Count, Q
+from .models import (
+    RuachSMSProviderWallet,
+    RuachSMSProviderTransaction,
+)
+from students.models import SMSRecipientLog 
+
+@login_required
+@user_passes_test(
+    lambda u: (
+        getattr(u, "role", "") == "superadmin"
+        or getattr(u, "is_superadmin", False)
+    )
+)
+def superadmin_ruach_provider_wallet(request):
+
+    wallet, _ = RuachSMSProviderWallet.objects.get_or_create(pk=1)
+
+    # -----------------------------------------
+    # PROVIDER TRANSACTION HISTORY
+    # -----------------------------------------
+
+    transactions_queryset = (
+        RuachSMSProviderTransaction.objects
+        .select_related("wallet", "school")
+        .order_by("-created_at")
+    )
+
+    total_provider_spending = (
+        RuachSMSProviderTransaction.objects
+        .filter(transaction_type="debit")
+        .aggregate(total=Sum("amount"))["total"]
+        or Decimal("0.00")
+    )
+
+    total_provider_funding = (
+        RuachSMSProviderTransaction.objects
+        .filter(transaction_type="funding")
+        .aggregate(total=Sum("amount"))["total"]
+        or Decimal("0.00")
+    )
+
+    school_usage = (
+        RuachSMSProviderTransaction.objects
+        .filter(
+            transaction_type="debit",
+            school__isnull=False,
+        )
+        .values("school_id", "school__name")
+        .annotate(total_spent=Sum("amount"))
+        .order_by("-total_spent")
+    )
+
+    # -----------------------------------------
+    # ACTUAL SMS RECIPIENT RECORDS
+    # -----------------------------------------
+
+    sms_queryset = (
+        SMSRecipientLog.objects
+        .select_related("school", "announcement", "student")
+        .order_by("-created_at")
+    )
+
+    sms_summary = sms_queryset.aggregate(
+        total_messages=Count("id"),
+        total_segments=Sum("sms_segments"),
+        total_credits_charged=Sum("credits_charged"),
+
+        pending=Count(
+            "id",
+            filter=Q(status="pending"),
+        ),
+
+        submitted=Count(
+            "id",
+            filter=Q(status="submitted"),
+        ),
+
+        delivered=Count(
+            "id",
+            filter=Q(status="delivered"),
+        ),
+
+        failed=Count(
+            "id",
+            filter=Q(status="failed"),
+        ),
+    )
+
+    sms_summary["total_segments"] = (
+        sms_summary["total_segments"] or 0
+    )
+
+    sms_summary["total_credits_charged"] = (
+        sms_summary["total_credits_charged"] or 0
+    )
+
+    # -----------------------------------------
+    # SMS USAGE GROUPED BY SCHOOL
+    # -----------------------------------------
+
+    sms_school_usage = (
+        SMSRecipientLog.objects
+        .values("school_id", "school__name")
+        .annotate(
+            total_messages=Count("id"),
+            total_segments=Sum("sms_segments"),
+            total_credits=Sum("credits_charged"),
+
+            delivered=Count(
+                "id",
+                filter=Q(status="delivered"),
+            ),
+
+            failed=Count(
+                "id",
+                filter=Q(status="failed"),
+            ),
+        )
+        .order_by("-total_segments")
+    )
+
+    # -----------------------------------------
+    # PAGINATION
+    # -----------------------------------------
+
+    paginator = Paginator(transactions_queryset, 30)
+    page_obj = paginator.get_page(request.GET.get("page"))
+
+    sms_paginator = Paginator(sms_queryset, 30)
+    sms_page_obj = sms_paginator.get_page(
+        request.GET.get("sms_page")
+    )
+
+    context = {
+        "wallet": wallet,
+
+        "total_provider_funding": total_provider_funding,
+        "total_provider_spending": total_provider_spending,
+
+        "school_usage": school_usage,
+
+        "transactions": page_obj,
+        "page_obj": page_obj,
+        "transaction_count": transactions_queryset.count(),
+
+        # SMS delivery statistics
+        "sms_summary": sms_summary,
+        "sms_school_usage": sms_school_usage,
+        "sms_logs": sms_page_obj,
+        "sms_page_obj": sms_page_obj,
+    }
+
+    return render(
+        request,
+        "finance/superadmin_ruach_provider_wallet.html",
+        context,
+    )    

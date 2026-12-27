@@ -72,5 +72,42 @@ urlpatterns = [
     path("paystack/webhook/",views.paystack_webhook,name="paystack_webhook"),
 
 
+    path(
+        "sms-wallet/fund/",
+        views.initialize_sms_wallet_funding,
+        name="sms_wallet_fund"
+    ),
+
+    path(
+        "sms-wallet/callback/",
+        views.sms_wallet_funding_callback,
+        name="sms_wallet_funding_callback"
+    ),
+
+    path(
+        "sms-wallet/paystack-webhook/",
+        views.sms_wallet_paystack_webhook,
+        name="sms_wallet_paystack_webhook"
+    ),
+    path(
+        "sms-wallet/",
+        views.sms_wallet_dashboard,
+        name="sms_wallet_dashboard",
+    ), 
+
+    path(
+        "superadmin/sms-wallet-activities/",
+        views.superadmin_sms_wallet_activities,
+        name="superadmin_sms_wallet_activities",
+    ),  
+
+    
+    path(
+        "superadmin/ruach-provider-wallet/",
+        views.superadmin_ruach_provider_wallet,
+        name="superadmin_ruach_provider_wallet",
+    ),
+ 
+
     
 ]

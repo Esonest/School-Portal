@@ -80,7 +80,91 @@
                 </div>
             </div>
         </a>
-            
+            <!-- SMS Wallet Activities -->
+<a href="{% url 'finance:superadmin_sms_wallet_activities' %}"
+   class="bg-white rounded-2xl shadow-lg p-6 hover:bg-amber-50 transition block">
+
+    <div class="flex items-center gap-4">
+
+        <div class="p-4 bg-amber-100 text-amber-600 rounded-xl text-xl">
+            <i class="fas fa-wallet"></i>
+        </div>
+
+        <div>
+            <h3 class="text-xl font-semibold">
+                SMS Wallet Activities
+            </h3>
+
+            <p class="text-gray-600 text-sm mt-1">
+                View all schools' wallet balances, funding and SMS charges
+            </p>
+        </div>
+
+        <div class="ml-auto text-amber-600">
+            <i class="fas fa-arrow-right"></i>
+        </div>
+
+    </div>
+</a>
+
+
+<!-- SMS Delivery History -->
+<a href="{% url 'students:sms_delivery_history' %}"
+   class="bg-white rounded-2xl shadow-lg p-6 hover:bg-blue-50 transition block">
+
+    <div class="flex items-center gap-4">
+
+        <div class="p-4 bg-blue-100 text-blue-600 rounded-xl text-xl">
+            <i class="fas fa-comment-alt"></i>
+        </div>
+
+        <div>
+            <h3 class="text-xl font-semibold">
+                SMS Delivery History
+            </h3>
+
+            <p class="text-gray-600 text-sm mt-1">
+                Monitor SMS recipients, delivery statuses,
+                credits and failed messages across all schools.
+            </p>
+        </div>
+
+        <div class="ml-auto text-blue-600">
+            <i class="fas fa-arrow-right"></i>
+        </div>
+
+    </div>
+</a>
+
+
+<!-- RUACH PROVIDER WALLET -->
+<a href="{% url 'finance:superadmin_ruach_provider_wallet' %}"
+   class="bg-white rounded-2xl shadow-lg p-6 hover:bg-green-50 transition block">
+
+    <div class="flex items-center gap-4">
+
+        <div class="p-4 bg-green-100 text-green-600 rounded-xl text-xl">
+            <i class="fas fa-server"></i>
+        </div>
+
+        <div>
+            <h3 class="text-xl font-semibold">
+                Ruach Provider Wallet
+            </h3>
+
+            <p class="text-gray-600 text-sm mt-1">
+                Monitor central SMS provider funds, spending,
+                available balance and school usage.
+            </p>
+        </div>
+
+        <div class="ml-auto text-green-600">
+            <i class="fas fa-arrow-right"></i>
+        </div>
+
+    </div>
+</a>
+
 <!-- Contact Messages -->
 <a href="{% url 'superadmin:contact_messages' %}"
    class="bg-white rounded-2xl shadow-lg p-6 hover:bg-green-50 transition block">

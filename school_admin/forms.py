@@ -136,6 +136,7 @@ class StudentCreateForm(forms.ModelForm):
             "parent_email",
             "parent_phone",
             "parent_whatsapp_opt_in",
+            "parent_sms_opt_in",
             "student_email",
         ]
         widgets = {
@@ -161,6 +162,10 @@ class StudentCreateForm(forms.ModelForm):
 
             "parent_whatsapp_opt_in": forms.CheckboxInput(attrs={
                 "class": "w-5 h-5 accent-green-600"
+            }),
+
+            "parent_sms_opt_in": forms.CheckboxInput(attrs={
+                "class": "w-5 h-5 accent-blue-600"
             }),
 
             "student_email": forms.EmailInput(attrs={
@@ -280,6 +285,7 @@ class StudentUpdateForm(forms.ModelForm):
             "parent_email",
             "parent_phone",
             "parent_whatsapp_opt_in",
+            "parent_sms_opt_in",
             "student_email",
         ]
         widgets = {
@@ -305,6 +311,10 @@ class StudentUpdateForm(forms.ModelForm):
             
             "parent_whatsapp_opt_in": forms.CheckboxInput(attrs={
                 "class": "w-5 h-5 accent-green-600"
+            }),
+
+            "parent_sms_opt_in": forms.CheckboxInput(attrs={
+                "class": "w-5 h-5 accent-blue-600"
             }),
             
             "student_email": forms.EmailInput(attrs={

@@ -5,7 +5,7 @@ from django.db import models
 from django.utils import timezone
 from accounts.models import School
 import uuid
-
+from decimal import Decimal
 
 class SchoolClass(models.Model):
     name = models.CharField(max_length=100)
@@ -191,6 +191,11 @@ class Student(models.Model):
         verbose_name="WhatsApp Communication Consent",
         help_text="Parent or guardian has agreed to receive school communications through WhatsApp."
     )
+    
+    parent_sms_opt_in = models.BooleanField(
+        default=False,
+        help_text="Parent has consented to receive SMS announcements."
+    )
 
     student_email = models.EmailField(
         blank=True,
@@ -368,6 +373,7 @@ class Announcement(models.Model):
         ("portal", "Portal Only"),
         ("email", "Email"),
         ("whatsapp", "WhatsApp"),
+        ("sms", "SMS"),
     )
 
     TARGET_CHOICES = (
@@ -452,6 +458,7 @@ class Notification(models.Model):
         ("email", "Email"),
         ("whatsapp", "WhatsApp"),
         ("portal", "Portal"),
+    
     ]
 
     AUDIENCE_CHOICES = [
@@ -563,6 +570,7 @@ class MessageLog(models.Model):
     CHANNELS = (
         ("email", "Email"),
         ("whatsapp", "WhatsApp"),
+        ("sms", "SMS"),
     )
 
     STATUS = (
@@ -604,6 +612,29 @@ class MessageLog(models.Model):
         null=True,
         db_index=True
     )
+
+
+    sms_message_id = models.CharField(
+        max_length=255,
+        blank=True,
+        null=True,
+        db_index=True
+    )
+
+    sms_segments = models.PositiveIntegerField(default=0)
+
+    sms_cost = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        default=Decimal("0.00")
+    )
+
+    sms_charge_reference = models.CharField(
+        max_length=100,
+        blank=True,
+        null=True,
+        unique=True
+    )    
 
     response = models.TextField(blank=True)
 
@@ -672,5 +703,119 @@ class DevicePushToken(models.Model):
         return "Global Communication Settings"    
 
 
+
+# ==========================================
+# SMS RECIPIENT DELIVERY LOG
+# ==========================================
+
+class SMSRecipientLog(models.Model):
+
+    STATUS_CHOICES = [
+        ("pending", "Pending"),
+        ("submitted", "Submitted"),
+        ("delivered", "Delivered"),
+        ("failed", "Failed"),
+    ]
+
+    announcement = models.ForeignKey(
+        "students.Announcement",
+        on_delete=models.CASCADE,
+        related_name="sms_recipient_logs",
+    )
+
+    school = models.ForeignKey(
+        "accounts.School",
+        on_delete=models.PROTECT,
+        related_name="sms_recipient_logs",
+    )
+
+    student = models.ForeignKey(
+        "students.Student",
+        on_delete=models.SET_NULL,
+        blank=True,
+        null=True,
+        related_name="sms_recipient_logs",
+    )
+
+    recipient_phone = models.CharField(max_length=30)
+
+    sms_segments = models.PositiveIntegerField(default=1)
+
+    credits_charged = models.PositiveIntegerField(default=0)
+
+    credits_required = models.PositiveIntegerField(default=0)
+
+    provider_message_id = models.CharField(
+        max_length=255,
+        blank=True,
+        null=True,
+    )
+
+    reference = models.CharField(
+        max_length=100,
+        unique=True,
+    )
+
+    status = models.CharField(
+        max_length=20,
+        choices=STATUS_CHOICES,
+        default="pending",
+        db_index=True,
+    )
+
+    failure_reason = models.TextField(
+        blank=True,
+        null=True,
+    )
+
+    created_at = models.DateTimeField(
+        auto_now_add=True,
+        db_index=True,
+    )
+
+    updated_at = models.DateTimeField(
+        auto_now=True,
+    )
+
+    submitted_at = models.DateTimeField(
+        blank=True,
+        null=True,
+    )
+
+    delivered_at = models.DateTimeField(
+        blank=True,
+        null=True,
+    )
+
+    class Meta:
+        ordering = ["-created_at"]
+
+        indexes = [
+            models.Index(
+                fields=["school", "status"],
+                name="smslog_school_status_idx",
+            ),
+            models.Index(
+                fields=["announcement", "status"],
+                name="smslog_announce_status_idx",
+            ),
+        ]
+
+        constraints = [
+            models.UniqueConstraint(
+                fields=["announcement", "student"],
+                name="unique_sms_log_announcement_student",
+            ),
+
+            models.UniqueConstraint(
+                fields=["announcement", "recipient_phone"],
+                name="unique_sms_log_announcement_phone",
+            ),
+        ]   
+    def __str__(self):
+        return (
+            f"{self.school} - {self.recipient_phone} - "
+            f"{self.get_status_display()}"
+        )
 
 

@@ -78,6 +78,24 @@ class School(models.Model):
         decimal_places=2,
         default=0
     )
+
+    # SMS configuration
+    sms_enabled = models.BooleanField(
+        default=False,
+        help_text="Allow this school to send SMS announcements."
+    )
+
+    sms_sender_id = models.CharField(
+        max_length=11,
+        blank=True,
+        default="",
+        help_text="School's registered Ruach SMS Sender ID."
+    )
+
+    sms_sender_id_approved = models.BooleanField(
+        default=False,
+        help_text="Confirms that the Sender ID has been registered and approved."
+    )
     paystack_public_key = models.CharField(max_length=255, blank=True, null=True)
     paystack_secret_key = models.CharField(max_length=255, blank=True, null=True)
 

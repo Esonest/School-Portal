@@ -531,3 +531,326 @@ class SchoolTermSetting(models.Model):
 
 
 
+# ==========================================================
+# SMS WALLET
+# ==========================================================
+
+class SMSWallet(models.Model):
+    school = models.OneToOneField(
+        School,
+        on_delete=models.CASCADE,
+        related_name="sms_wallet"
+    )
+
+    balance = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        default=Decimal("0.00")
+    )
+    
+    reserved_balance = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        default=Decimal("0.00")
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    @property
+    def available_balance(self):
+        return self.balance - self.reserved_balance
+
+    def __str__(self):
+        return f"{self.school.name} SMS Wallet"
+
+
+# ==========================================================
+# SMS WALLET FUNDING
+# ==========================================================
+
+class SMSWalletFunding(models.Model):
+
+    STATUS_CHOICES = [
+        ("pending", "Pending"),
+        ("success", "Successful"),
+        ("failed", "Failed"),
+    ]
+
+    school = models.ForeignKey(
+        School,
+        on_delete=models.PROTECT,
+        related_name="sms_wallet_fundings"
+    )
+
+    reference = models.CharField(
+        max_length=100,
+        unique=True
+    )
+
+    amount = models.DecimalField(
+        max_digits=12,
+        decimal_places=2
+    )
+
+    status = models.CharField(
+        max_length=20,
+        choices=STATUS_CHOICES,
+        default="pending"
+    )
+
+    paystack_transaction_id = models.CharField(
+        max_length=100,
+        blank=True,
+        null=True
+    )
+
+    metadata = models.JSONField(default=dict, blank=True)
+
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    paid_at = models.DateTimeField(blank=True, null=True)
+
+    def __str__(self):
+        return f"{self.school.name} - ₦{self.amount} - {self.status}"
+
+
+# ==========================================================
+# SMS WALLET TRANSACTION LEDGER
+# ==========================================================
+
+class SMSWalletTransaction(models.Model):
+
+    TYPE_CHOICES = [
+        ("credit", "Wallet Funding"),
+        ("debit", "SMS Usage"),
+        ("refund", "SMS Refund"),
+        ("adjustment", "Balance Adjustment"),
+    ]
+
+    wallet = models.ForeignKey(
+        SMSWallet,
+        on_delete=models.PROTECT,
+        related_name="transactions"
+    )
+
+    funding = models.OneToOneField(
+        SMSWalletFunding,
+        on_delete=models.PROTECT,
+        related_name="wallet_transaction",
+        blank=True,
+        null=True
+    )
+
+    transaction_type = models.CharField(
+        max_length=20,
+        choices=TYPE_CHOICES
+    )
+
+    amount = models.DecimalField(
+        max_digits=12,
+        decimal_places=2
+    )
+
+    balance_before = models.DecimalField(
+        max_digits=12,
+        decimal_places=2
+    )
+
+    balance_after = models.DecimalField(
+        max_digits=12,
+        decimal_places=2
+    )
+
+    reference = models.CharField(
+        max_length=100,
+        unique=True,
+        default=uuid.uuid4
+    )
+
+    description = models.CharField(
+        max_length=255,
+        blank=True
+    )
+
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return (
+            f"{self.wallet.school.name} - "
+            f"{self.transaction_type} - ₦{self.amount}"
+
+        )
+
+
+
+# ==========================================================
+# SMS WALLET RESERVATIONS
+# ==========================================================
+
+class SMSWalletReservation(models.Model):
+
+    STATUS_CHOICES = [
+        ("reserved", "Reserved"),
+        ("charged", "Charged"),
+        ("released", "Released"),
+    ]
+
+    wallet = models.ForeignKey(
+        SMSWallet,
+        on_delete=models.PROTECT,
+        related_name="reservations"
+    )
+
+    reference = models.CharField(
+        max_length=100,
+        unique=True
+    )
+
+    amount = models.DecimalField(
+        max_digits=12,
+        decimal_places=2
+    )
+
+    segments = models.PositiveIntegerField(default=0)
+
+    status = models.CharField(
+        max_length=20,
+        choices=STATUS_CHOICES,
+        default="reserved"
+    )
+
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return (
+            f"{self.wallet.school.name} - "
+            f"₦{self.amount} - {self.status}"
+        )
+
+
+
+class RuachSMSProviderWallet(models.Model):
+    """
+    TECHCENTER's central prepaid SMS provider wallet.
+    One record only, managed using pk=1.
+    """
+
+    balance = models.DecimalField(
+        max_digits=14,
+        decimal_places=2,
+        default=Decimal("0.00"),
+    )
+
+    reserved_balance = models.DecimalField(
+        max_digits=14,
+        decimal_places=2,
+        default=Decimal("0.00"),
+    )
+
+    updated_at = models.DateTimeField(auto_now=True)
+
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    @property
+    def available_balance(self):
+        return self.balance - self.reserved_balance
+
+    def __str__(self):
+        return "TECHCENTER Ruach SMS Provider Wallet"
+
+
+class RuachSMSProviderTransaction(models.Model):
+
+    TYPE_CHOICES = [
+        ("funding", "Provider Funding"),
+        ("reserve", "SMS Cost Reservation"),
+        ("debit", "SMS Provider Charge"),
+        ("release", "Reservation Release"),
+        ("adjustment", "Balance Adjustment"),
+        ("refund", "Provider Refund"),
+    ]
+
+    wallet = models.ForeignKey(
+        RuachSMSProviderWallet,
+        on_delete=models.PROTECT,
+        related_name="transactions",
+    )
+
+    transaction_type = models.CharField(
+        max_length=20,
+        choices=TYPE_CHOICES,
+    )
+
+    amount = models.DecimalField(
+        max_digits=14,
+        decimal_places=2,
+    )
+
+    balance_before = models.DecimalField(
+        max_digits=14,
+        decimal_places=2,
+    )
+
+    balance_after = models.DecimalField(
+        max_digits=14,
+        decimal_places=2,
+    )
+
+    reserved_before = models.DecimalField(
+        max_digits=14,
+        decimal_places=2,
+        default=Decimal("0.00"),
+    )
+
+    reserved_after = models.DecimalField(
+        max_digits=14,
+        decimal_places=2,
+        default=Decimal("0.00"),
+    )
+
+    reference = models.CharField(
+        max_length=100,
+        unique=True,
+    )
+
+    school = models.ForeignKey(
+        "accounts.School",
+        on_delete=models.PROTECT,
+        blank=True,
+        null=True,
+        related_name="ruach_provider_transactions",
+    )
+
+    sms_recipient_log_id = models.PositiveBigIntegerField(
+        blank=True,
+        null=True,
+    )
+
+    description = models.CharField(
+        max_length=255,
+        blank=True,
+    )
+
+    created_at = models.DateTimeField(
+        auto_now_add=True,
+        db_index=True,
+    )
+
+    class Meta:
+        ordering = ["-created_at"]
+
+        indexes = [
+            models.Index(
+                fields=["transaction_type", "created_at"],
+                name="ruach_type_created_idx",
+            ),
+        ]
+
+    def __str__(self):
+        return (
+            f"{self.get_transaction_type_display()} "
+            f"₦{self.amount} - {self.reference}"
+        )
