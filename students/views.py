@@ -5,7 +5,7 @@ from django.http import Http404
 from django.urls import reverse
 from django.utils.timezone import localtime, now  
 from django.utils.timesince import timesince
-from .models import Student
+from .models import Student, SMSRecipientLog
 from .forms import StudentProfileForm
 from results.models import Score
 from attendance.models import Attendance
@@ -18,6 +18,13 @@ from django.contrib.auth.forms import PasswordChangeForm
 from django.contrib.auth import update_session_auth_hash
 from school_admin.forms import TeacherForm
 from superadmin.forms import CreateAndAssignAdminForm 
+
+from django.http import HttpResponse
+from django.views.decorators.csrf import csrf_exempt
+from django.views.decorators.http import require_GET
+from django.utils import timezone
+
+from students.models import SMSRecipientLog
 
 # ------------------------
 # Helper Decorators
@@ -1264,7 +1271,103 @@ def whatsapp_delivery_test(request):
     )
 
 
+# =========================================================
+# RUACH SMS DELIVERY RECEIPT WEBHOOK
+# =========================================================
 
+logger = logging.getLogger(__name__)
+
+
+@csrf_exempt
+@require_GET
+def ruach_sms_delivery_webhook(request):
+
+    message_id = request.GET.get("messageId", "").strip()
+    status = request.GET.get("status", "").strip().upper()
+    error_code = request.GET.get("errorCode", "").strip()
+    short_message = request.GET.get("shortMessage", "").strip()
+
+    if not message_id or not status:
+        logger.warning("Ruach webhook received incomplete receipt.")
+        return JsonResponse(
+            {"received": False, "reason": "Missing messageId or status"},
+            status=400,
+        )
+
+    sms_log = SMSRecipientLog.objects.filter(
+        provider_message_id=message_id
+    ).first()
+
+    if not sms_log:
+        logger.warning(
+            "Ruach webhook received unknown message ID: %s",
+            message_id,
+        )
+
+        return JsonResponse(
+            {"received": True, "updated": False},
+            status=200,
+        )
+
+    delivered_statuses = {
+        "DELIVERED",
+        "DELIVRD",
+        "SUCCESS",
+    }
+
+    failed_statuses = {
+        "FAILED",
+        "UNDELIV",
+        "REJECTED",
+        "EXPIRED",
+    }
+
+    if status in delivered_statuses:
+
+        sms_log.status = "delivered"
+        sms_log.delivered_at = timezone.now()
+        sms_log.failure_reason = ""
+
+    elif status in failed_statuses:
+
+        sms_log.status = "failed"
+        sms_log.failure_reason = (
+            f"Ruach status: {status}. "
+            f"Error: {error_code}. "
+            f"Details: {short_message}"
+        )
+
+    else:
+
+        logger.info(
+            "Ruach SMS receipt has non-final status %s for %s",
+            status,
+            message_id,
+        )
+
+        return JsonResponse(
+            {"received": True, "updated": False},
+            status=200,
+        )
+
+    sms_log.save(
+        update_fields=[
+            "status",
+            "delivered_at",
+            "failure_reason",
+        ]
+    )
+
+    logger.info(
+        "Ruach SMS receipt updated: %s -> %s",
+        message_id,
+        sms_log.status,
+    )
+
+    return JsonResponse(
+        {"received": True, "updated": True},
+        status=200,
+    )
 
 
 
@@ -1480,3 +1583,283 @@ def register_push_device(request):
         "success": True,
         "message": "Push device registered.",
     })      
+
+
+import json
+import re
+
+from decimal import Decimal
+from django.http import JsonResponse
+from django.views.decorators.http import require_POST
+from django.contrib.auth.decorators import login_required
+from django.db.models import Q
+
+from students.models import Student
+from finance.models import SMSWallet
+from students.services.sms_billing import calculate_sms_segments
+
+
+SMS_CREDITS_PER_SEGMENT = 28
+
+
+@login_required
+@require_POST
+def sms_credit_estimate(request):
+
+    school = getattr(request.user, "school", None)
+
+    if not school:
+        return JsonResponse(
+            {"error": "Your account is not linked to a school."},
+            status=403
+        )
+
+    authorized = (
+        getattr(request.user, "is_superadmin", False)
+        or getattr(request.user, "is_schooladmin", False)
+        or getattr(request.user, "is_accountant_user", False)
+        or "accountant" in getattr(request.user, "roles", [])
+    )
+
+    if not authorized:
+        return JsonResponse(
+            {"error": "Not authorised."},
+            status=403
+        )
+
+    try:
+        payload = json.loads(request.body)
+
+    except (json.JSONDecodeError, TypeError):
+        return JsonResponse(
+            {"error": "Invalid request."},
+            status=400
+        )
+
+    message = str(payload.get("message", "")).strip()
+
+    targets = payload.get("targets", [])
+    class_ids = payload.get("class_ids", [])
+    student_ids = payload.get("student_ids", [])
+
+    if not isinstance(targets, list):
+        targets = []
+
+    if not isinstance(class_ids, list):
+        class_ids = []
+
+    if not isinstance(student_ids, list):
+        student_ids = []
+
+    segments = calculate_sms_segments(message)
+
+    if not message or segments == 0:
+        return JsonResponse({
+            "recipients": 0,
+            "segments": 0,
+            "credits_required": 0,
+            "available_credits": 0,
+            "remaining_credits": 0,
+            "sufficient": True,
+        })
+
+    students = Student.objects.filter(
+        school=school,
+        is_active=True,
+        parent_sms_opt_in=True,
+    ).exclude(
+        parent_phone__isnull=True
+    ).exclude(
+        parent_phone=""
+    )
+
+    if "all" in targets:
+
+        recipients = students
+
+    else:
+
+        filters = Q()
+
+        if "class" in targets and class_ids:
+
+            filters |= Q(
+                school_class__in=class_ids
+            )
+
+        if "student" in targets and student_ids:
+
+            filters |= Q(
+                id__in=student_ids
+            )
+
+        if filters:
+
+            recipients = students.filter(filters).distinct()
+
+        else:
+
+            recipients = students.none()
+
+    # Count only guardians with usable phone numbers.
+    recipient_count = 0
+
+    for phone in recipients.values_list(
+        "parent_phone",
+        flat=True
+    ):
+
+        digits = re.sub(r"\D", "", str(phone or ""))
+
+        if 10 <= len(digits) <= 15:
+            recipient_count += 1
+
+    credits_required = (
+        recipient_count
+        * segments
+        * SMS_CREDITS_PER_SEGMENT
+    )
+
+    wallet, _ = SMSWallet.objects.get_or_create(
+        school=school
+    )
+
+    available_credits = int(
+        wallet.available_balance * Decimal("4")
+    )
+
+    remaining_credits = (
+        available_credits - credits_required
+    )
+
+    return JsonResponse({
+        "recipients": recipient_count,
+        "segments": segments,
+        "credits_required": credits_required,
+        "available_credits": available_credits,
+        "remaining_credits": remaining_credits,
+        "sufficient": remaining_credits >= 0,
+    })
+
+
+# ==========================================
+# SMS DELIVERY HISTORY
+# ==========================================
+
+from django.core.paginator import Paginator
+from django.db.models import Q
+
+
+@login_required
+def sms_delivery_history(request):
+
+    user = request.user
+    role = str(getattr(user, "role", "")).lower()
+
+    is_superadmin = (
+        user.is_superuser
+        or role == "superadmin"
+        or getattr(user, "is_superadmin", False)
+    )
+
+    is_schooladmin = (
+        role == "schooladmin"
+        or getattr(user, "is_schooladmin", False)
+        or hasattr(user, "school_admin_profile")
+    )
+
+    if not (is_superadmin or is_schooladmin):
+        return HttpResponse("Permission denied.", status=403)
+
+    logs = SMSRecipientLog.objects.select_related(
+        "school",
+        "announcement",
+        "student",
+    )
+
+    # Super admin sees every school.
+    if not is_superadmin:
+
+        school = getattr(user, "school", None)
+
+        if not school:
+            school_admin = getattr(
+                user,
+                "school_admin_profile",
+                None
+            )
+
+            school = (
+                school_admin.school
+                if school_admin
+                else None
+            )
+
+        if not school:
+            return HttpResponse(
+                "Your account is not linked to a school.",
+                status=403
+            )
+
+        logs = logs.filter(school=school)
+
+    # Search by phone number or announcement title.
+    search = request.GET.get("q", "").strip()
+
+    if search:
+        logs = logs.filter(
+            Q(recipient_phone__icontains=search)
+            | Q(announcement__title__icontains=search)
+            | Q(provider_message_id__icontains=search)
+        )
+
+    # Filter by delivery status.
+    status_filter = request.GET.get("status", "").strip()
+
+    valid_statuses = [
+        choice[0]
+        for choice in SMSRecipientLog.STATUS_CHOICES
+    ]
+
+    if status_filter in valid_statuses:
+        logs = logs.filter(status=status_filter)
+
+    logs = logs.order_by("-created_at")
+
+    # Summary counts use the same school/search scope,
+    # but are independent of the selected status filter.
+    summary_logs = SMSRecipientLog.objects.all()
+
+    if not is_superadmin:
+        summary_logs = summary_logs.filter(school=school)
+
+    if search:
+        summary_logs = summary_logs.filter(
+            Q(recipient_phone__icontains=search)
+            | Q(announcement__title__icontains=search)
+            | Q(provider_message_id__icontains=search)
+        )
+
+    summary = {
+        "total": summary_logs.count(),
+        "pending": summary_logs.filter(status="pending").count(),
+        "submitted": summary_logs.filter(status="submitted").count(),
+        "delivered": summary_logs.filter(status="delivered").count(),
+        "failed": summary_logs.filter(status="failed").count(),
+    }
+
+    paginator = Paginator(logs, 50)
+    page_obj = paginator.get_page(request.GET.get("page"))
+
+    return render(
+        request,
+        "announcements/sms_delivery_history.html",
+        {
+            "logs": page_obj,
+            "page_obj": page_obj,
+            "summary": summary,
+            "search": search,
+            "status_filter": status_filter,
+            "is_superadmin": is_superadmin,
+        }
+    )

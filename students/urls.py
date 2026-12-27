@@ -45,6 +45,24 @@ urlpatterns = [
         name="register_push_device",
     ),
 
+    path(
+        "announcements/sms-credit-estimate/",
+        views.sms_credit_estimate,
+        name="sms_credit_estimate",
+    ),
+
+    path(
+        "announcements/sms-delivery-history/",
+        views.sms_delivery_history,
+        name="sms_delivery_history",
+    ),
+
+    path(
+        "webhooks/ruach/sms/",
+        views.ruach_sms_delivery_webhook,
+        name="ruach_sms_delivery_webhook",
+    ),
+
 ]
 
 
