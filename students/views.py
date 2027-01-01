@@ -3,6 +3,7 @@ from django.contrib.auth.decorators import login_required, user_passes_test
 from django.utils import timezone
 from django.http import Http404
 from django.urls import reverse
+from django.core.paginator import Paginator
 from django.utils.timezone import localtime, now  
 from django.utils.timesince import timesince
 from .models import Student, SMSRecipientLog
@@ -861,6 +862,7 @@ def announcement_list(request):
         "announcements": announcements,
         "active_count": active_count,
         "expired_count": expired_count,
+        "now": now,
     }
 
     return render(
@@ -1015,6 +1017,99 @@ def announcement_delete(request, pk):
         {"announcement": announcement}
     )
 
+
+
+
+from django.views.decorators.http import require_POST
+from django.db import transaction
+
+
+
+@login_required
+@portal_required("announcement")
+@require_POST
+def announcement_bulk_delete(request):
+    from django.db import transaction
+
+    school = getattr(request.user, "school", None)
+
+    if not school:
+        messages.error(request, "Your account is not linked to a school.")
+        return redirect("students:announcement_list")
+
+    selected_ids = request.POST.getlist("announcement_ids")
+
+    # On confirmation, IDs come from the confirmation form.
+    if request.POST.get("confirm_delete") == "yes":
+        valid_ids = set()
+
+        for item in selected_ids[:500]:
+            try:
+                valid_ids.add(int(item))
+            except (TypeError, ValueError):
+                continue
+
+        if not valid_ids:
+            messages.warning(request, "No announcements were selected.")
+            return redirect("students:announcement_list")
+
+        with transaction.atomic():
+            announcements = Announcement.objects.filter(
+                school=school,
+                pk__in=valid_ids
+            )
+
+            deleted_count = announcements.count()
+
+            if deleted_count:
+                announcements.delete()
+
+        if deleted_count:
+            messages.success(
+                request,
+                f"{deleted_count} announcement(s) deleted successfully."
+            )
+        else:
+            messages.warning(
+                request,
+                "No matching announcements were found. They may already have been deleted."
+            )
+
+        return redirect("students:announcement_list")
+
+    # Initial submission: show confirmation before deleting anything.
+    valid_ids = set()
+
+    for item in selected_ids[:500]:
+        try:
+            valid_ids.add(int(item))
+        except (TypeError, ValueError):
+            continue
+
+    if not valid_ids:
+        messages.warning(request, "Please select at least one announcement.")
+        return redirect("students:announcement_list")
+
+    announcements = Announcement.objects.filter(
+        school=school,
+        pk__in=valid_ids
+    ).order_by("-publish_date")
+
+    selected_count = announcements.count()
+
+    if not selected_count:
+        messages.warning(request, "No matching announcements were found.")
+        return redirect("students:announcement_list")
+
+    return render(
+        request,
+        "announcements/bulk_delete_result.html",
+        {
+            "announcements": announcements,
+            "selected_count": selected_count,
+            "selected_ids": list(announcements.values_list("pk", flat=True)),
+        }
+    )
 
 
 import json
@@ -1742,17 +1837,13 @@ def sms_credit_estimate(request):
     })
 
 
-# ==========================================
-# SMS DELIVERY HISTORY
-# ==========================================
-
-from django.core.paginator import Paginator
-from django.db.models import Q
+from django.contrib import messages
+from django.shortcuts import redirect
+from students.services.paynex_sms import reconcile_paynex_sms
 
 
 @login_required
 def sms_delivery_history(request):
-
     user = request.user
     role = str(getattr(user, "role", "")).lower()
 
@@ -1771,39 +1862,88 @@ def sms_delivery_history(request):
     if not (is_superadmin or is_schooladmin):
         return HttpResponse("Permission denied.", status=403)
 
-    logs = SMSRecipientLog.objects.select_related(
-        "school",
-        "announcement",
-        "student",
-    )
+    school = None
 
-    # Super admin sees every school.
     if not is_superadmin:
-
         school = getattr(user, "school", None)
 
         if not school:
             school_admin = getattr(
                 user,
                 "school_admin_profile",
-                None
+                None,
             )
-
-            school = (
-                school_admin.school
-                if school_admin
-                else None
-            )
+            school = school_admin.school if school_admin else None
 
         if not school:
             return HttpResponse(
                 "Your account is not linked to a school.",
-                status=403
+                status=403,
             )
 
-        logs = logs.filter(school=school)
+    # Base queryset is always restricted to the user's permitted schools.
+    base_logs = SMSRecipientLog.objects.select_related(
+        "school",
+        "announcement",
+        "student",
+    )
 
-    # Search by phone number or announcement title.
+    if not is_superadmin:
+        base_logs = base_logs.filter(school=school)
+
+    # Reconcile submitted SMS only when the administrator explicitly clicks.
+    if (
+        request.method == "POST"
+        and request.POST.get("action") == "reconcile"
+    ):
+        submitted_logs = base_logs.filter(
+            status="submitted"
+        ).order_by("created_at")
+
+        total_submitted = submitted_logs.count()
+        batch = list(submitted_logs[:50])
+
+        delivered_count = 0
+        failed_count = 0
+        still_submitted_count = 0
+        error_count = 0
+
+        for log in batch:
+            try:
+                reconcile_paynex_sms(log)
+                log.refresh_from_db()
+
+                if log.status == "delivered":
+                    delivered_count += 1
+                elif log.status == "failed":
+                    failed_count += 1
+                elif log.status == "submitted":
+                    still_submitted_count += 1
+
+            except Exception:
+                error_count += 1
+
+        messages.success(
+            request,
+            f"Reconciliation checked {len(batch)} SMS records. "
+            f"Delivered: {delivered_count}; "
+            f"Failed: {failed_count}; "
+            f"Still awaiting confirmation: {still_submitted_count}; "
+            f"Errors: {error_count}.",
+        )
+
+        if total_submitted > 50:
+            messages.info(
+                request,
+                f"There are {total_submitted - 50} more submitted "
+                "SMS records. Click Reconcile Pending SMS again "
+                "to process the next batch.",
+            )
+
+        return redirect(request.get_full_path())
+
+    logs = base_logs
+
     search = request.GET.get("q", "").strip()
 
     if search:
@@ -1813,7 +1953,6 @@ def sms_delivery_history(request):
             | Q(provider_message_id__icontains=search)
         )
 
-    # Filter by delivery status.
     status_filter = request.GET.get("status", "").strip()
 
     valid_statuses = [
@@ -1826,12 +1965,8 @@ def sms_delivery_history(request):
 
     logs = logs.order_by("-created_at")
 
-    # Summary counts use the same school/search scope,
-    # but are independent of the selected status filter.
-    summary_logs = SMSRecipientLog.objects.all()
-
-    if not is_superadmin:
-        summary_logs = summary_logs.filter(school=school)
+    # Summary counts are independent of the selected status filter.
+    summary_logs = base_logs
 
     if search:
         summary_logs = summary_logs.filter(
@@ -1861,5 +1996,5 @@ def sms_delivery_history(request):
             "search": search,
             "status_filter": status_filter,
             "is_superadmin": is_superadmin,
-        }
+        },
     )

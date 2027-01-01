@@ -222,7 +222,7 @@ def reconcile_paynex_sms(log):
     from django.utils import timezone
 
     from finance.models import SMSWalletReservation
-    from finance.services.sms_billing import (
+    from students.services.sms_billing import (
         settle_sms_wallet_reservation,
         release_sms_wallet_reservation,
         refund_sms_wallet_reservation,

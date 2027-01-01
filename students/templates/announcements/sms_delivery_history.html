@@ -257,6 +257,23 @@
 
 <div class="sms-history">
 
+        <!-- DJANGO NOTIFICATIONS -->
+
+    {% if messages %}
+        {% for message in messages %}
+            <div class="alert alert-{{ message.tags }} alert-dismissible fade show mb-3"
+                 role="alert">
+                {{ message }}
+
+                <button type="button"
+                        class="btn-close"
+                        data-bs-dismiss="alert"
+                        aria-label="Close">
+                </button>
+            </div>
+        {% endfor %}
+    {% endif %}
+
     <!-- HEADER -->
 
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
@@ -289,6 +306,46 @@
         </a>
 
     </div>
+
+        <!-- PAYNEX SMS RECONCILIATION -->
+
+    {% if summary.submitted > 0 %}
+    <div class="sms-card mb-4 p-3 p-md-4"
+         style="border-color:#3b82f6;">
+
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+
+            <div>
+                <h5 class="sms-heading mb-1">
+                    <i class="fas fa-sync-alt text-primary me-2"></i>
+                    Pending Delivery Confirmation
+                </h5>
+
+                <p class="sms-muted mb-0">
+                    {{ summary.submitted }} SMS message(s) awaiting
+                    delivery confirmation from Paynex.
+                </p>
+            </div>
+
+            <form method="POST">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="reconcile">
+
+                <button
+                    type="submit"
+                    onclick="return confirm('Check delivery status of submitted SMS messages with Paynex?');"
+                    class="btn btn-primary px-4 py-2">
+
+                    <i class="fas fa-sync-alt me-2"></i>
+                    Reconcile Pending SMS
+
+                </button>
+            </form>
+
+        </div>
+
+    </div>
+    {% endif %}
 
 
     <!-- SUMMARY CARDS -->

@@ -1,3 +1,4 @@
+
 {% extends "accounts/base.html" %}
 {% load humanize %}
 
@@ -20,44 +21,40 @@
                         </p>
                     </div>
 
-                    <div class="flex flex-col sm:flex-row gap-3">
+                    <div class="flex flex-col sm:flex-row flex-wrap gap-3">
 
-    <a href="{% url 'school_admin:whatsapp_delivery_status' %}"
-       class="inline-flex items-center justify-center gap-3 bg-green-500 text-white px-7 py-4 rounded-2xl font-bold shadow-lg hover:bg-green-600 hover:shadow-2xl hover:scale-105 transition-all duration-300">
-        📲 WhatsApp Delivery Status
-    </a>
-    <a href="{% url 'students:sms_delivery_history' %}"
-   class="inline-flex items-center justify-center gap-3 bg-blue-600 text-white px-7 py-4 rounded-2xl font-bold shadow-lg hover:bg-blue-700 transition-all duration-300">
-    📩 SMS Delivery History
-</a>
+                        <a href="{% url 'students:sms_delivery_history' %}"
+                           class="inline-flex items-center justify-center gap-3 bg-blue-600 text-white px-7 py-4 rounded-2xl font-bold shadow-lg hover:bg-blue-700 transition-all duration-300">
+                            📩 SMS Delivery History
+                        </a>
 
-    <a href="{% url 'finance:sms_wallet_dashboard' %}"
-   class="inline-flex items-center justify-center gap-3 bg-amber-500 text-white px-7 py-4 rounded-2xl font-bold shadow-lg hover:bg-amber-600 hover:shadow-2xl hover:scale-105 transition-all duration-300">
-    💳 SMS Wallet & Credits
-</a>
+                        <a href="{% url 'finance:sms_wallet_dashboard' %}"
+                           class="inline-flex items-center justify-center gap-3 bg-amber-500 text-white px-7 py-4 rounded-2xl font-bold shadow-lg hover:bg-amber-600 transition-all duration-300">
+                            💳 SMS Wallet & Credits
+                        </a>
 
-    <a href="{% url 'students:announcement_create' %}"
-       class="inline-flex items-center justify-center gap-3 bg-white text-indigo-700 px-7 py-4 rounded-2xl font-bold shadow-lg hover:shadow-2xl hover:scale-105 transition-all duration-300">
-        <svg xmlns="http://www.w3.org/2000/svg"
-             class="w-6 h-6"
-             fill="none"
-             viewBox="0 0 24 24"
-             stroke="currentColor">
-            <path stroke-linecap="round"
-                  stroke-linejoin="round"
-                  stroke-width="2"
-                  d="M12 4v16m8-8H4"/>
-        </svg>
-        New Announcement
-    </a>
+                        <a href="{% url 'students:announcement_create' %}"
+                           class="inline-flex items-center justify-center gap-3 bg-white text-indigo-700 px-7 py-4 rounded-2xl font-bold shadow-lg hover:shadow-2xl hover:scale-105 transition-all duration-300">
+                            <svg xmlns="http://www.w3.org/2000/svg"
+                                 class="w-6 h-6"
+                                 fill="none"
+                                 viewBox="0 0 24 24"
+                                 stroke="currentColor">
+                                <path stroke-linecap="round"
+                                      stroke-linejoin="round"
+                                      stroke-width="2"
+                                      d="M12 4v16m8-8H4"/>
+                            </svg>
+                            New Announcement
+                        </a>
 
-</div>
-
+                    </div>
                 </div>
             </div>
 
-            <!-- Stats -->
+            <!-- Statistics -->
             <div class="grid grid-cols-1 md:grid-cols-3 gap-6 p-8">
+
                 <div class="bg-indigo-50 rounded-2xl p-6 border border-indigo-100">
                     <div class="flex items-center justify-between">
                         <div>
@@ -99,131 +96,384 @@
                         </div>
                     </div>
                 </div>
+
             </div>
         </div>
 
-        <!-- Announcements List -->
-        <div class="space-y-6">
-            {% for announcement in announcements %}
-            <div class="bg-white rounded-3xl shadow-lg hover:shadow-2xl transition-all duration-300 border border-slate-200 overflow-hidden group">
+        <!-- Django Messages -->
+        {% if messages %}
+            <div class="space-y-3 mb-6">
+                {% for message in messages %}
+                    <div class="p-4 rounded-xl border
+                        {% if message.tags == 'success' %}
+                            bg-emerald-50 text-emerald-800 border-emerald-200
+                        {% elif message.tags == 'error' %}
+                            bg-red-50 text-red-800 border-red-200
+                        {% else %}
+                            bg-blue-50 text-blue-800 border-blue-200
+                        {% endif %}">
+                        {{ message }}
+                    </div>
+                {% endfor %}
+            </div>
+        {% endif %}
 
-                <!-- Status Bar -->
-                <div class="h-2 {% if announcement.is_active %}bg-gradient-to-r from-emerald-500 to-green-600{% else %}bg-gradient-to-r from-gray-400 to-gray-500{% endif %}"></div>
+        <!-- Announcements -->
+        <div class="bg-white rounded-3xl shadow-lg border border-slate-200 p-5 md:p-7">
 
-                <div class="p-8">
-                    <div class="flex flex-col xl:flex-row xl:items-start xl:justify-between gap-6">
+            <form method="POST"
+                  action="{% url 'students:announcement_bulk_delete' %}"
+                  id="bulkDeleteForm">
 
-                        <!-- Content -->
-                        <div class="flex-1">
-                            <div class="flex flex-wrap items-center gap-3 mb-4">
-                                <h2 class="text-2xl font-bold text-slate-900">
-                                    {{ announcement.title }}
-                                </h2>
+                {% csrf_token %}
 
-                                {% if announcement.is_active %}
-                                <span class="px-4 py-1.5 bg-emerald-100 text-emerald-700 rounded-full text-sm font-bold">
-                                    Active
-                                </span>
-                                {% else %}
-                                <span class="px-4 py-1.5 bg-gray-100 text-gray-700 rounded-full text-sm font-bold">
-                                    Inactive
-                                </span>
-                                {% endif %}
-                            </div>
+                <!-- Selection Controls -->
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
 
-                            <div class="prose prose-slate max-w-none text-slate-600 leading-relaxed">
-                                {{ announcement.message|linebreaks }}
-                            </div>
+                    <div class="flex items-center gap-3">
+                        <input type="checkbox"
+                               id="selectAllAnnouncements"
+                               class="w-5 h-5 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500">
 
-                            <div class="mt-6 flex flex-wrap gap-6 text-sm text-slate-500">
-                                <div class="flex items-center gap-2">
-                                    <span>📅</span>
-                                    <span>
-                                        Published:
-                                        {{ announcement.publish_date|date:"M d, Y • h:i A" }}
-                                    </span>
-                                </div>
+                        <label for="selectAllAnnouncements"
+                               class="font-semibold text-slate-700">
+                            Select all announcements
+                        </label>
+                    </div>
 
-                                {% if announcement.expiry_date %}
-                                <div class="flex items-center gap-2">
-                                    <span>⌛</span>
-                                    <span>
-                                        Expires:
-                                        {{ announcement.expiry_date|date:"M d, Y • h:i A" }}
-                                    </span>
-                                </div>
-                                {% endif %}
+                    <div class="flex items-center gap-3">
+                        <span id="selectedCount"
+                              class="text-sm text-slate-500">
+                            0 selected
+                        </span>
 
-                                <div class="flex items-center gap-2">
-                                    <span>👤</span>
-                                    <span>
-                                        {{ announcement.created_by.get_full_name|default:announcement.created_by.username }}
-                                    </span>
-                                </div>
-                            </div>
+                        <button type="submit"
+                                id="bulkDeleteButton"
+                                disabled
+                                class="px-5 py-3 rounded-xl bg-red-600 text-white font-bold hover:bg-red-700 disabled:opacity-40 disabled:cursor-not-allowed transition">
+                            🗑 Delete Selected
+                        </button>
+                    </div>
+
+                </div>
+
+                <!-- Announcement Cards -->
+                <div id="announcementList" class="space-y-6">
+
+                    {% for announcement in announcements %}
+
+                    <div data-announcement-card
+                         class="bg-white rounded-3xl shadow-lg hover:shadow-2xl transition-all duration-300 border border-slate-200 overflow-hidden group">
+
+                        <!-- Status Bar -->
+                        <div class="h-2
+                            {% if announcement.expiry_date and announcement.expiry_date < now %}
+                                bg-gradient-to-r from-amber-400 to-amber-600
+                            {% elif announcement.is_active %}
+                                bg-gradient-to-r from-emerald-500 to-green-600
+                            {% else %}
+                                bg-gradient-to-r from-gray-400 to-gray-500
+                            {% endif %}">
                         </div>
 
+                        <div class="p-6 md:p-8">
 
-                        <!-- Delivery Info -->
-<div class="mt-5 flex flex-wrap gap-3">
+                            <div class="flex flex-col xl:flex-row xl:items-start xl:justify-between gap-6">
 
-    {% for channel in announcement.send_channels %}
-    <span class="px-4 py-2 rounded-full text-sm font-semibold
-        {% if channel == 'email' %}
-            bg-blue-100 text-blue-700
-        {% elif channel == 'whatsapp' %}
-            bg-green-100 text-green-700
-        {% elif channel == 'portal' %}
-            bg-purple-100 text-purple-700
-        {% else %}
-            bg-gray-100 text-gray-700
-        {% endif %}
-    ">
-        {{ channel|title }}
-    </span>
-    {% endfor %}
+                                <!-- Announcement Content -->
+                                <div class="flex-1 min-w-0">
 
-    {% if announcement.target_type %}
-    <span class="px-4 py-2 rounded-full bg-orange-100 text-orange-700 text-sm font-semibold">
-        {{ announcement.target_type|title }}
-    </span>
-    {% endif %}
+                                    <div class="flex flex-wrap items-center gap-3 mb-4">
 
-</div>
+                                        <!-- Individual Selection -->
+                                        <input type="checkbox"
+                                               name="announcement_ids"
+                                               value="{{ announcement.pk }}"
+                                               class="announcement-checkbox w-5 h-5 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+                                               aria-label="Select {{ announcement.title }}">
 
-                        <!-- Actions -->
-                        <div class="flex flex-row xl:flex-col gap-3 xl:min-w-[180px]">
-                            <a href="{% url 'students:announcement_update' announcement.pk %}"
-                               class="flex-1 xl:flex-none inline-flex items-center justify-center gap-2 px-5 py-3 bg-blue-600 text-white rounded-2xl font-semibold hover:bg-blue-700 transition-all duration-300 hover:scale-105">
-                                ✏️ Edit
-                            </a>
+                                        <h2 class="text-2xl font-bold text-slate-900">
+                                            {{ announcement.title }}
+                                        </h2>
 
-                            <a href="{% url 'students:announcement_delete' announcement.pk %}"
-                               class="flex-1 xl:flex-none inline-flex items-center justify-center gap-2 px-5 py-3 bg-red-600 text-white rounded-2xl font-semibold hover:bg-red-700 transition-all duration-300 hover:scale-105">
-                                🗑 Delete
-                            </a>
+                                        <!-- Status Badge -->
+                                        {% if announcement.expiry_date and announcement.expiry_date < now %}
+
+                                            <span class="px-4 py-1.5 bg-amber-100 text-amber-700 rounded-full text-sm font-bold">
+                                                Expired
+                                            </span>
+
+                                        {% elif announcement.is_active %}
+
+                                            <span class="px-4 py-1.5 bg-emerald-100 text-emerald-700 rounded-full text-sm font-bold">
+                                                Active
+                                            </span>
+
+                                        {% else %}
+
+                                            <span class="px-4 py-1.5 bg-gray-100 text-gray-700 rounded-full text-sm font-bold">
+                                                Inactive
+                                            </span>
+
+                                        {% endif %}
+
+                                    </div>
+
+                                    <!-- Message -->
+                                    <div class="prose prose-slate max-w-none text-slate-600 leading-relaxed">
+                                        {{ announcement.message|linebreaks }}
+                                    </div>
+
+                                    <!-- Dates and Author -->
+                                    <div class="mt-6 flex flex-wrap gap-6 text-sm text-slate-500">
+
+                                        <div class="flex items-center gap-2">
+                                            <span>📅</span>
+                                            <span>
+                                                Published:
+                                                {{ announcement.publish_date|date:"M d, Y • h:i A" }}
+                                            </span>
+                                        </div>
+
+                                        {% if announcement.expiry_date %}
+                                            <div class="flex items-center gap-2">
+                                                <span>⌛</span>
+                                                <span>
+                                                    Expires:
+                                                    {{ announcement.expiry_date|date:"M d, Y • h:i A" }}
+                                                </span>
+                                            </div>
+                                        {% endif %}
+
+                                        <div class="flex items-center gap-2">
+                                            <span>👤</span>
+                                            <span>
+                                                {{ announcement.created_by.get_full_name|default:announcement.created_by.username }}
+                                            </span>
+                                        </div>
+
+                                    </div>
+
+                                    <!-- Delivery Channels -->
+                                    <div class="mt-5 flex flex-wrap gap-3">
+
+                                        {% for channel in announcement.send_channels %}
+
+                                            <span class="px-4 py-2 rounded-full text-sm font-semibold
+                                                {% if channel == 'email' %}
+                                                    bg-blue-100 text-blue-700
+                                                {% elif channel == 'whatsapp' %}
+                                                    bg-green-100 text-green-700
+                                                {% elif channel == 'portal' %}
+                                                    bg-purple-100 text-purple-700
+                                                {% elif channel == 'sms' %}
+                                                    bg-amber-100 text-amber-700
+                                                {% else %}
+                                                    bg-gray-100 text-gray-700
+                                                {% endif %}">
+                                                {{ channel|title }}
+                                            </span>
+
+                                        {% endfor %}
+
+                                        {% if announcement.target_type %}
+                                            <span class="px-4 py-2 rounded-full bg-orange-100 text-orange-700 text-sm font-semibold">
+                                                {{ announcement.target_type|title }}
+                                            </span>
+                                        {% endif %}
+
+                                    </div>
+
+                                </div>
+
+                                <!-- Actions -->
+                                <div class="flex flex-row xl:flex-col gap-3 xl:min-w-[180px]">
+
+                                    <a href="{% url 'students:announcement_update' announcement.pk %}"
+                                       class="flex-1 xl:flex-none inline-flex items-center justify-center gap-2 px-5 py-3 bg-blue-600 text-white rounded-2xl font-semibold hover:bg-blue-700 transition-all duration-300 hover:scale-105">
+                                        ✏️ Edit
+                                    </a>
+
+                                    <a href="{% url 'students:announcement_delete' announcement.pk %}"
+                                       class="flex-1 xl:flex-none inline-flex items-center justify-center gap-2 px-5 py-3 bg-red-600 text-white rounded-2xl font-semibold hover:bg-red-700 transition-all duration-300 hover:scale-105">
+                                        🗑 Delete
+                                    </a>
+
+                                </div>
+
+                            </div>
                         </div>
                     </div>
-                </div>
-            </div>
-            {% empty %}
-            <div class="bg-white rounded-3xl shadow-xl p-20 text-center border border-slate-200">
-                <div class="text-8xl mb-6">📢</div>
-                <h3 class="text-3xl font-bold text-slate-800 mb-4">
-                    No Announcements Yet
-                </h3>
-                <p class="text-slate-500 text-lg mb-8 max-w-2xl mx-auto">
-                    Keep your students informed by creating your first school announcement.
-                </p>
 
-                <a href="{% url 'students:announcement_create' %}"
-                   class="inline-flex items-center gap-3 bg-indigo-600 text-white px-8 py-4 rounded-2xl font-bold hover:bg-indigo-700 transition-all duration-300 hover:scale-105 shadow-lg">
-                    ➕ Create First Announcement
-                </a>
-            </div>
-            {% endfor %}
+                    {% empty %}
+
+                    <div class="bg-slate-50 rounded-3xl p-16 text-center border border-slate-200">
+                        <div class="text-7xl mb-6">📢</div>
+
+                        <h3 class="text-3xl font-bold text-slate-800 mb-4">
+                            No Announcements Yet
+                        </h3>
+
+                        <p class="text-slate-500 text-lg mb-8 max-w-2xl mx-auto">
+                            Keep your students informed by creating your first school announcement.
+                        </p>
+
+                        <a href="{% url 'students:announcement_create' %}"
+                           class="inline-flex items-center gap-3 bg-indigo-600 text-white px-8 py-4 rounded-2xl font-bold hover:bg-indigo-700 transition-all duration-300 hover:scale-105 shadow-lg">
+                            ➕ Create First Announcement
+                        </a>
+                    </div>
+
+                    {% endfor %}
+
+                </div>
+
+                <!-- Frontend Pagination -->
+                {% if announcements %}
+
+                    <div id="announcementPagination"
+                         class="flex flex-wrap items-center justify-center gap-4 mt-8 pt-6 border-t border-slate-200">
+
+                        <button type="button"
+                                id="previousAnnouncementPage"
+                                class="px-5 py-3 rounded-xl border border-slate-300 text-slate-700 font-semibold hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed">
+                            ← Previous
+                        </button>
+
+                        <span id="announcementPageInfo"
+                              class="text-sm font-semibold text-slate-600">
+                        </span>
+
+                        <button type="button"
+                                id="nextAnnouncementPage"
+                                class="px-5 py-3 rounded-xl border border-slate-300 text-slate-700 font-semibold hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed">
+                            Next →
+                        </button>
+
+                    </div>
+
+                {% endif %}
+
+            </form>
         </div>
 
     </div>
 </div>
+
+<!-- Frontend Selection and Pagination -->
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+
+    const cards = Array.from(
+        document.querySelectorAll("[data-announcement-card]")
+    );
+
+    const checkboxes = Array.from(
+        document.querySelectorAll(".announcement-checkbox")
+    );
+
+    const selectAll = document.getElementById("selectAllAnnouncements");
+    const deleteButton = document.getElementById("bulkDeleteButton");
+    const selectedCount = document.getElementById("selectedCount");
+    const form = document.getElementById("bulkDeleteForm");
+
+    const previousButton = document.getElementById("previousAnnouncementPage");
+    const nextButton = document.getElementById("nextAnnouncementPage");
+    const pageInfo = document.getElementById("announcementPageInfo");
+
+    const pageSize = 10;
+    let currentPage = 1;
+
+    const totalPages = Math.max(
+        1,
+        Math.ceil(cards.length / pageSize)
+    );
+
+    function updateSelection() {
+
+        const selected = checkboxes.filter(
+            checkbox => checkbox.checked
+        ).length;
+
+        deleteButton.disabled = selected === 0;
+
+        selectedCount.textContent =
+            selected + (selected === 1 ? " selected" : " selected");
+
+        selectAll.checked =
+            checkboxes.length > 0 &&
+            selected === checkboxes.length;
+
+        selectAll.indeterminate =
+            selected > 0 &&
+            selected < checkboxes.length;
+    }
+
+    function showPage(page) {
+
+        currentPage = Math.max(
+            1,
+            Math.min(page, totalPages)
+        );
+
+        cards.forEach((card, index) => {
+
+            const cardPage = Math.floor(index / pageSize) + 1;
+
+            card.style.display =
+                cardPage === currentPage ? "" : "none";
+        });
+
+        pageInfo.textContent =
+            `Page ${currentPage} of ${totalPages} · ${cards.length} announcements`;
+
+        previousButton.disabled = currentPage === 1;
+        nextButton.disabled = currentPage === totalPages;
+    }
+
+    selectAll.addEventListener("change", function () {
+
+        checkboxes.forEach(checkbox => {
+            checkbox.checked = selectAll.checked;
+        });
+
+        updateSelection();
+    });
+
+    checkboxes.forEach(checkbox => {
+
+        checkbox.addEventListener("change", updateSelection);
+
+    });
+
+    previousButton?.addEventListener("click", function () {
+        showPage(currentPage - 1);
+    });
+
+    nextButton?.addEventListener("click", function () {
+        showPage(currentPage + 1);
+    });
+
+    form.addEventListener("submit", function (event) {
+
+    const selected = checkboxes.filter(
+        checkbox => checkbox.checked
+    ).length;
+
+    if (selected === 0) {
+        event.preventDefault();
+        alert("Please select at least one announcement.");
+    }
+
+});
+
+    if (cards.length > 0) {
+        showPage(1);
+    }
+
+    updateSelection();
+
+});
+</script>
+
 {% endblock %}
