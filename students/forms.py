@@ -116,8 +116,3 @@ class AnnouncementForm(forms.ModelForm):
                 ).select_related("user")
             )
 
-        # SMS is prepared but unavailable until provider integration.
-        self.fields["send_channels"].choices = [
-            choice for choice in Announcement.CHANNEL_CHOICES
-            if choice[0] != "sms"
-        ]
