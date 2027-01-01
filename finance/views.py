@@ -2911,6 +2911,9 @@ from .models import (
     SMSWalletTransaction,
 )
 
+from django.contrib import messages
+from django.shortcuts import redirect
+
 
 # ==========================================================
 # CENTRAL PAYSTACK SMS WALLET FUNDING
@@ -3144,16 +3147,15 @@ def verify_sms_paystack_reference(reference):
     return result.get("data")
 
 
+
 @login_required
 def sms_wallet_funding_callback(request):
 
     reference = request.GET.get("reference")
 
     if not reference:
-        return JsonResponse(
-            {"status": "error", "message": "Missing payment reference."},
-            status=400
-        )
+        messages.error(request, "Payment reference is missing. Please check your wallet transaction history.")
+        return redirect("finance:sms_wallet_dashboard")
 
     school = getattr(request.user, "school", None)
 
@@ -3163,40 +3165,48 @@ def sms_wallet_funding_callback(request):
     ).first()
 
     if not funding:
-        return JsonResponse(
-            {"status": "error", "message": "Funding record not found."},
-            status=404
-        )
+        messages.error(request, "We could not find this SMS wallet funding transaction.")
+        return redirect("finance:sms_wallet_dashboard")
 
     try:
         paystack_data = verify_sms_paystack_reference(reference)
 
         if not paystack_data:
-            return JsonResponse(
-                {"status": "error", "message": "Payment verification failed."},
-                status=400
+            messages.error(
+                request,
+                "We could not verify your payment. Please contact support if your account was debited."
             )
+            return redirect("finance:sms_wallet_dashboard")
 
         if not credit_sms_wallet_after_verified_payment(
             funding,
             paystack_data
         ):
-            return JsonResponse(
-                {"status": "error", "message": "Payment details could not be confirmed."},
-                status=400
+            messages.error(
+                request,
+                "Payment verification was unsuccessful. Please contact support if your account was debited."
             )
+            return redirect("finance:sms_wallet_dashboard")
 
-        return JsonResponse({
-            "status": "success",
-            "message": "SMS wallet funded successfully.",
-            "balance": str(funding.school.sms_wallet.balance),
-        })
+        # Retrieve the latest wallet balance.
+        wallet = SMSWallet.objects.get(school=school)
+
+        amount = f"₦{funding.amount:,.2f}"
+        balance = f"₦{wallet.balance:,.2f}"
+
+        messages.success(
+            request,
+            f"Payment successful! {amount} has been added to your SMS wallet. Your new wallet balance is {balance}."
+        )
+
+        return redirect("finance:sms_wallet_dashboard")
 
     except requests.RequestException:
-        return JsonResponse(
-            {"status": "error", "message": "Unable to verify payment with Paystack."},
-            status=502
+        messages.warning(
+            request,
+            "Your payment verification is temporarily unavailable. Please refresh your SMS wallet shortly. Do not make another payment until the transaction status is confirmed."
         )
+        return redirect("finance:sms_wallet_dashboard")
 
 
 @csrf_exempt

@@ -290,13 +290,15 @@ class SchoolForm(forms.ModelForm):
         cleaned_data = super().clean()
 
         sms_enabled = cleaned_data.get("sms_enabled")
-        sender_id = cleaned_data.get("sms_sender_id", "").strip().upper()
+        sender_id = (
+            cleaned_data.get("sms_sender_id") or ""
+        ).strip().upper()
+
         approved = cleaned_data.get("sms_sender_id_approved")
 
-        # Normalize Sender ID
         cleaned_data["sms_sender_id"] = sender_id
 
-        # A changed Sender ID must be approved again
+        # A changed Sender ID must be approved again.
         if self.instance and self.instance.pk:
             old_sender_id = (
                 self.instance.sms_sender_id or ""
@@ -306,22 +308,21 @@ class SchoolForm(forms.ModelForm):
                 cleaned_data["sms_sender_id_approved"] = False
                 approved = False
 
-        # Prevent SMS activation without approval
+        # SMS cannot be activated without an approved Sender ID.
         if sms_enabled:
             if not sender_id:
                 self.add_error(
                     "sms_sender_id",
-                    "Enter a registered SMS Sender ID."
+                    "Enter a registered Paynex SMS Sender ID."
                 )
 
             if not approved:
                 self.add_error(
                     "sms_sender_id_approved",
-                    "The Sender ID must be approved by Ruach before SMS can be enabled."
+                    "The Sender ID must be approved by Paynex before SMS can be enabled."
                 )
 
         return cleaned_data
-
 # -------------------------
 # SCHOOL DELETE (CONFIRMATION)
 # -------------------------

@@ -364,20 +364,46 @@ SMS_WALLET_PAYSTACK_SECRET_KEY = os.environ.get(
     ""
 )
 
+# =====================================================
+# RUACH SMS API CONFIGURATION
+# =====================================================
 
 RUACH_SMS_API_KEY = os.environ.get(
     "RUACH_SMS_API_KEY",
-    "",
+    ""
 )
 
 RUACH_SMS_CLIENT_ID = os.environ.get(
     "RUACH_SMS_CLIENT_ID",
-    "",
+    ""
+)
+
+# Keep SMS sending disabled until Ruach account activation
+# and Sender ID approval are complete.
+RUACH_SMS_ENABLED = (
+    os.environ.get("RUACH_SMS_ENABLED", "False").lower() == "true"
 )
 
 
 
+SENDAM_API_KEY = os.environ.get("SENDAM_API_KEY", "")
 
+SENDAM_SMS_ENABLED = (
+    os.environ.get("SENDAM_SMS_ENABLED", "False").lower()
+    == "true"
+)
+
+
+PAYNEX_API_TOKEN = os.getenv("PAYNEX_API_TOKEN", "")
+
+PAYNEX_SMS_ENABLED = os.getenv(
+    "PAYNEX_SMS_ENABLED",
+    "False"
+).lower() == "true"
+
+PAYNEX_SMS_ROUTE_ID = (
+    os.getenv("PAYNEX_SMS_ROUTE_ID") or None
+)
 
 
 

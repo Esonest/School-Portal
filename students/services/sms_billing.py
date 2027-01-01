@@ -276,3 +276,110 @@ def release_sms_wallet_reservation(reference):
     )
 
     return True, "Reserved SMS funds released successfully."
+
+
+
+def refund_sms_wallet_reservation(reference):
+    """
+    Refund a previously charged SMS reservation after Paynex
+    confirms that the SMS delivery failed.
+
+    Safe to call more than once: the same reservation cannot
+    be refunded twice.
+    """
+
+    from django.db import transaction
+    from django.core.exceptions import ValidationError
+
+    from finance.models import (
+        SMSWalletReservation,
+        SMSWalletTransaction,
+    )
+
+    if not reference:
+        return False, "Reservation reference is required.", None
+
+    try:
+        with transaction.atomic():
+
+            # Lock reservation to prevent concurrent refunds.
+            reservation = (
+                SMSWalletReservation.objects
+                .select_for_update()
+                .select_related("wallet")
+                .filter(reference=reference)
+                .first()
+            )
+
+            if not reservation:
+                return False, "SMS reservation was not found.", None
+
+            refund_reference = f"REFUND-{reservation.reference}"
+
+            # Idempotency: never refund the same reservation twice.
+            existing_refund = SMSWalletTransaction.objects.filter(
+                reference=refund_reference,
+                transaction_type="refund",
+            ).first()
+
+            if existing_refund:
+                return (
+                    True,
+                    "This SMS reservation has already been refunded.",
+                    existing_refund,
+                )
+
+            if reservation.status != "charged":
+                return (
+                    False,
+                    "Only a charged SMS reservation can be refunded.",
+                    None,
+                )
+
+            if reservation.amount <= 0:
+                return False, "Invalid refund amount.", None
+
+            # Lock the wallet before changing its balance.
+            wallet = (
+                type(reservation.wallet).objects
+                .select_for_update()
+                .get(pk=reservation.wallet_id)
+            )
+
+            balance_before = wallet.balance
+            balance_after = balance_before + reservation.amount
+
+            # Credit the school's wallet.
+            wallet.balance = balance_after
+            wallet.save(update_fields=["balance", "updated_at"])
+
+            # Record the refund in the wallet ledger.
+            refund_transaction = SMSWalletTransaction.objects.create(
+                wallet=wallet,
+                transaction_type="refund",
+                amount=reservation.amount,
+                balance_before=balance_before,
+                balance_after=balance_after,
+                reference=refund_reference,
+                description=(
+                    f"Refund for failed SMS delivery. "
+                    f"Original reservation: {reservation.reference}"
+                )[:255],
+            )
+
+            # Keep reservation status as "charged".
+            # The refund is represented by the separate ledger entry.
+
+            return (
+                True,
+                "SMS wallet reservation refunded successfully.",
+                refund_transaction,
+            )
+
+    except Exception as exc:
+        return (
+            False,
+            f"SMS wallet refund failed: {exc}",
+            None,
+        )
+

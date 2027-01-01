@@ -1,13 +1,13 @@
 
-from decimal import Decimal
 from uuid import uuid4
 
+from django.conf import settings
 from django.core.exceptions import ValidationError
+from django.utils import timezone
 
 from .recipient_utils import normalize_email, normalize_phone
 
 from students.models import (
-    Announcement,
     MessageLog,
     SMSRecipientLog,
 )
@@ -15,6 +15,7 @@ from students.models import (
 from .announcement_service import get_announcement_recipients
 from .email_service import send_brevo_email
 from .whatsapp_service import send_whatsapp_logged
+
 from .sms_billing import (
     calculate_sms_cost,
     reserve_sms_wallet,
@@ -22,28 +23,16 @@ from .sms_billing import (
     release_sms_wallet_reservation,
 )
 
-from .ruach_sms import (
-    send_ruach_sms,
-    RuachSMSRejected,
-    RuachSMSUncertain,
+from .paynex_sms import (
+    send_paynex_sms,
+    PaynexSMSRejected,
+    PaynexSMSUncertain,
 )
-
-from finance.services.ruach_wallet import (
-    get_ruach_wallet,
-    reserve_ruach_sms_cost,
-    settle_ruach_sms_cost,
-    release_ruach_sms_reservation,
-)
-
-
-# Ruach confirmed pricing, VAT included.
-RUACH_SMS_PRICE_PER_SEGMENT = Decimal("6.02")
 
 
 def process_announcement(announcement):
 
-    print("🚀 PROCESS ANNOUNCEMENT STARTED")
-    print("PROCESSING:", announcement.id)
+    print("PROCESS ANNOUNCEMENT STARTED:", announcement.id)
     print("CHANNELS:", announcement.send_channels)
 
     students = get_announcement_recipients(announcement)
@@ -65,12 +54,6 @@ def process_announcement(announcement):
     """
 
     for student in students:
-
-        print("=" * 60)
-        print("STUDENT:", student)
-        print("EMAIL:", student.parent_email)
-        print("PHONE:", student.parent_phone)
-        print("=" * 60)
 
         # =====================================================
         # EMAIL
@@ -136,35 +119,23 @@ def process_announcement(announcement):
 
             print("WHATSAPP:", success, response)
 
-            if success:
-                print(
-                    "WHATSAPP ACCEPTED:",
-                    message_log.whatsapp_message_id,
-                )
-            else:
-                print("WHATSAPP FAILED:", response)
-
         # =====================================================
-        # SMS — RUACH PROVIDER
+        # SMS — PAYNEX
         # =====================================================
 
         if "sms" not in announcement.send_channels:
             continue
 
-        # ---------------------------------------------
-        # CHECK SCHOOL SMS SETTINGS
-        # ---------------------------------------------
-
         if not school.sms_enabled:
-            print("SMS SKIPPED: SMS is disabled for this school.")
+            print("SMS SKIPPED: School SMS disabled.")
             continue
 
         if not school.sms_sender_id:
-            print("SMS SKIPPED: School has no Sender ID.")
+            print("SMS SKIPPED: Missing school Sender ID.")
             continue
 
         if not school.sms_sender_id_approved:
-            print("SMS SKIPPED: Sender ID has not been approved.")
+            print("SMS SKIPPED: Sender ID not approved.")
             continue
 
         phone = normalize_phone(student.parent_phone)
@@ -183,9 +154,13 @@ def process_announcement(announcement):
 
         processed_sms_numbers.add(phone)
 
-        # ---------------------------------------------
-        # CALCULATE SCHOOL AND PROVIDER COST
-        # ---------------------------------------------
+        if not getattr(settings, "PAYNEX_SMS_ENABLED", False):
+            print("SMS SKIPPED: Paynex integration disabled.")
+            continue
+
+        # -----------------------------------------------------
+        # CALCULATE SCHOOL SMS COST
+        # -----------------------------------------------------
 
         segments, school_cost = calculate_sms_cost(
             announcement.message
@@ -195,15 +170,11 @@ def process_announcement(announcement):
             print("SMS SKIPPED: Empty message.")
             continue
 
-        provider_cost = (
-            RUACH_SMS_PRICE_PER_SEGMENT * segments
-        ).quantize(Decimal("0.01"))
-
         credits_required = segments * 28
 
-        # ---------------------------------------------
+        # -----------------------------------------------------
         # CREATE RECIPIENT LOG
-        # ---------------------------------------------
+        # -----------------------------------------------------
 
         reference = f"SMS-{uuid4().hex}"
 
@@ -221,12 +192,10 @@ def process_announcement(announcement):
             },
         )
 
-        # Do not resend existing logs automatically.
-        # A pending log may represent a previous uncertain submission.
         if not created:
 
             print(
-                "SMS SKIPPED: Recipient log already exists.",
+                "SMS SKIPPED: Existing recipient log:",
                 sms_log.id,
                 sms_log.status,
             )
@@ -240,15 +209,13 @@ def process_announcement(announcement):
             segments,
             "| SCHOOL COST:",
             school_cost,
-            "| PROVIDER COST:",
-            provider_cost,
             "| REFERENCE:",
             sms_log.reference,
         )
 
-        # ---------------------------------------------
-        # RESERVE SCHOOL SMS WALLET
-        # ---------------------------------------------
+        # -----------------------------------------------------
+        # RESERVE SCHOOL WALLET
+        # -----------------------------------------------------
 
         school_reserved, school_message, school_reservation = (
             reserve_sms_wallet(
@@ -271,72 +238,26 @@ def process_announcement(announcement):
                 ]
             )
 
-            print("SMS FAILED: SCHOOL WALLET:", school_message)
+            print("SCHOOL WALLET RESERVATION FAILED:", school_message)
             continue
 
-        # ---------------------------------------------
-        # RESERVE CENTRAL RUACH PROVIDER WALLET
-        # ---------------------------------------------
+        # -----------------------------------------------------
+        # SUBMIT TO PAYNEX
+        # -----------------------------------------------------
 
         try:
 
-            get_ruach_wallet()
-
-            reserve_ruach_sms_cost(
-                amount=provider_cost,
-                reference=sms_log.reference,
-                school=school,
-                sms_recipient_log_id=sms_log.id,
-            )
-
-        except Exception as exc:
-
-            release_sms_wallet_reservation(
-                sms_log.reference
-            )
-
-            sms_log.status = "failed"
-            sms_log.failure_reason = (
-                f"Ruach provider wallet reservation failed: {exc}"
-            )
-
-            sms_log.save(
-                update_fields=[
-                    "status",
-                    "failure_reason",
-                    "updated_at",
-                ]
-            )
-
-            print("SMS FAILED: PROVIDER WALLET:", exc)
-            continue
-
-        # ---------------------------------------------
-        # SUBMIT SMS TO RUACH
-        # ---------------------------------------------
-
-        try:
-
-            result = send_ruach_sms(
-                phone=phone,
+            result = send_paynex_sms(
+                recipient=phone,
                 message=announcement.message,
                 sender_id=school.sms_sender_id,
+                reference=sms_log.reference,
             )
 
-        except RuachSMSRejected as exc:
-
-            # Provider explicitly rejected this submission.
-            # Both reservations can safely be released.
+        except PaynexSMSRejected as exc:
 
             release_sms_wallet_reservation(
                 sms_log.reference
-            )
-
-            release_ruach_sms_reservation(
-                amount=provider_cost,
-                reference=sms_log.reference,
-                school=school,
-                sms_recipient_log_id=sms_log.id,
             )
 
             sms_log.status = "failed"
@@ -350,20 +271,16 @@ def process_announcement(announcement):
                 ]
             )
 
-            print("SMS REJECTED BY RUACH:", exc)
+            print("PAYNEX REJECTED:", exc)
             continue
 
-        except RuachSMSUncertain as exc:
+        except PaynexSMSUncertain as exc:
 
-            # Ruach may have accepted the SMS despite the
-            # connection or response problem.
-            #
-            # Keep reservations and pending status.
-            # Do not automatically resend or refund.
+            # Retain reservation. Do not automatically resend.
 
             sms_log.status = "pending"
             sms_log.failure_reason = (
-                f"Ruach submission outcome uncertain: {exc}"
+                f"Paynex submission outcome uncertain: {exc}"
             )
 
             sms_log.save(
@@ -374,17 +291,16 @@ def process_announcement(announcement):
                 ]
             )
 
-            print("SMS OUTCOME UNCERTAIN:", exc)
+            print("PAYNEX OUTCOME UNCERTAIN:", exc)
             continue
 
         except Exception as exc:
 
-            # Unexpected failure after submission attempt.
-            # Keep reservations for manual reconciliation.
+            # Retain reservation because acceptance is unknown.
 
             sms_log.status = "pending"
             sms_log.failure_reason = (
-                f"Unexpected SMS submission error: {exc}"
+                f"Unexpected Paynex submission error: {exc}"
             )
 
             sms_log.save(
@@ -395,38 +311,83 @@ def process_announcement(announcement):
                 ]
             )
 
-            print("SMS UNEXPECTED ERROR:", exc)
+            print("PAYNEX UNEXPECTED ERROR:", exc)
             continue
 
-        # ---------------------------------------------
-        # RUACH ACCEPTED THE SMS
-        # ---------------------------------------------
+        # -----------------------------------------------------
+        # VERIFY PROVIDER ACCEPTANCE
+        # -----------------------------------------------------
 
-        message_id = result["message_id"]
+        if not result.get("accepted"):
 
-        sms_log.provider_message_id = message_id
+            sms_log.status = "pending"
+            sms_log.failure_reason = (
+                "Paynex acceptance was not confirmed. "
+                "Manual reconciliation required."
+            )
+
+            sms_log.save(
+                update_fields=[
+                    "status",
+                    "failure_reason",
+                    "updated_at",
+                ]
+            )
+
+            print("PAYNEX ACCEPTANCE UNCERTAIN:", result)
+            continue
+
+        # Use the SMS reference, e.g. SMS-36896.
+        # The status endpoint requires this provider reference.
+
+        provider_reference = result.get("provider_message_id")
+
+        if not provider_reference:
+
+            sms_log.status = "pending"
+            sms_log.failure_reason = (
+                "Paynex accepted the request but did not return "
+                "a provider reference. Manual reconciliation required."
+            )
+
+            sms_log.save(
+                update_fields=[
+                    "status",
+                    "failure_reason",
+                    "updated_at",
+                ]
+            )
+
+            print("PAYNEX REFERENCE MISSING:", result)
+            continue
+
+        sms_log.provider_message_id = str(provider_reference)
         sms_log.status = "submitted"
+        sms_log.submitted_at = timezone.now()
         sms_log.failure_reason = ""
 
         sms_log.save(
             update_fields=[
                 "provider_message_id",
                 "status",
+                "submitted_at",
                 "failure_reason",
                 "updated_at",
             ]
         )
 
         print(
-            "RUACH ACCEPTED SMS:",
+            "PAYNEX ACCEPTED:",
             phone,
-            "| MESSAGE ID:",
-            message_id,
+            "| PROVIDER REFERENCE:",
+            provider_reference,
+            "| COST:",
+            result.get("cost"),
         )
 
-        # ---------------------------------------------
+        # -----------------------------------------------------
         # SETTLE SCHOOL WALLET
-        # ---------------------------------------------
+        # -----------------------------------------------------
 
         try:
 
@@ -440,10 +401,12 @@ def process_announcement(announcement):
                 raise ValidationError(message)
 
             sms_log.credits_charged = credits_required
+            sms_log.failure_reason = ""
 
             sms_log.save(
                 update_fields=[
                     "credits_charged",
+                    "failure_reason",
                     "updated_at",
                 ]
             )
@@ -452,13 +415,12 @@ def process_announcement(announcement):
 
         except Exception as exc:
 
-            # Provider accepted SMS.
-            # Do not release provider reservation.
-            # Log the billing issue for reconciliation.
+            # Provider accepted SMS. Keep submitted status.
+            # Reconciliation will complete settlement.
 
             sms_log.failure_reason = (
-                f"Ruach accepted SMS but school wallet settlement "
-                f"needs reconciliation: {exc}"
+                f"Paynex accepted SMS but school wallet "
+                f"settlement requires reconciliation: {exc}"
             )
 
             sms_log.save(
@@ -470,41 +432,7 @@ def process_announcement(announcement):
 
             print("SCHOOL WALLET SETTLEMENT ERROR:", exc)
 
-        # ---------------------------------------------
-        # SETTLE CENTRAL RUACH PROVIDER WALLET
-        # ---------------------------------------------
+    print("PROCESS ANNOUNCEMENT COMPLETED:", announcement.id)
 
-        try:
 
-            settle_ruach_sms_cost(
-                amount=provider_cost,
-                reference=sms_log.reference,
-                school=school,
-                sms_recipient_log_id=sms_log.id,
-            )
-
-            print(
-                "RUACH PROVIDER WALLET SETTLED:",
-                provider_cost,
-            )
-
-        except Exception as exc:
-
-            # Ruach accepted SMS.
-            # Provider cost remains reserved pending reconciliation.
-
-            sms_log.failure_reason = (
-                f"Ruach accepted SMS but provider wallet settlement "
-                f"needs reconciliation: {exc}"
-            )
-
-            sms_log.save(
-                update_fields=[
-                    "failure_reason",
-                    "updated_at",
-                ]
-            )
-
-            print("PROVIDER WALLET SETTLEMENT ERROR:", exc)
-
-    print("✅ PROCESS ANNOUNCEMENT COMPLETED:", announcement.id)
+   
