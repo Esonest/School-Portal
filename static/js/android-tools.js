@@ -1898,3 +1898,35 @@ if (activeLink) {
     }
 
 })();
+
+/* ==========================================
+   PAYSTACK PAYMENT RETURN — ANDROID APP FIX
+========================================== */
+
+(function () {
+    'use strict';
+
+    const returnButton = document.getElementById(
+        'tc-payment-return-login'
+    );
+
+    if (!returnButton) return;
+
+    const isAndroidApp = document.documentElement.classList.contains(
+        'techcenter-android-app'
+    );
+
+    if (!isAndroidApp) return;
+
+    // Identify the destination as the TECHCENTER login page.
+    returnButton.textContent = 'Return to TECHCENTER App';
+
+    returnButton.addEventListener('click', function (event) {
+        event.preventDefault();
+        event.stopPropagation();
+
+        // Navigate within the current Android WebView.
+        window.location.assign('/login/');
+    }, true);
+
+})();
