@@ -27,12 +27,17 @@
             {{ message }}
         </p>
 
-        <a href="/login/"
+<a href="/login/"
    id="tc-payment-return-login"
    class="inline-block mt-7 px-6 py-3 rounded-xl bg-blue-600 text-white font-semibold hover:bg-blue-700">
     Return to Login
 </a>
 
+<style>
+    html.techcenter-android-app #tc-payment-return-login {
+        display: none !important;
+    }
+</style>
     </div>
 </div>
 {% endblock %}
