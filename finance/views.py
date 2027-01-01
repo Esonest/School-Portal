@@ -2381,92 +2381,96 @@ from django.db import transaction
 
 
 
-@login_required
 def paystack_verify(request, invoice_id):
     """
-    Paystack redirect verification (READ-ONLY)
-
-    - Confirms transaction status with Paystack
-    - Does NOT create Payment
-    - Does NOT update Invoice
-    - Webhook is the single source of truth
+    Public Paystack return endpoint.
+    Payment is verified directly with Paystack.
+    No login session is required for the callback.
     """
-    invoice = get_object_or_404(
-        Invoice,
-        pk=invoice_id,
-        school=request.user.school
-    )
-    school = invoice.school
-    reference = request.GET.get("reference")
+
+    reference = request.GET.get("reference") or request.GET.get("trxref")
 
     if not reference:
-        messages.error(request, "No payment reference provided.")
-        return redirect("finance:student_dashboard")
+        return render(request, "finance/payment_callback_result.html", {
+            "success": False,
+            "title": "Payment reference missing",
+            "message": "We could not identify this payment. Please contact your school.",
+        })
 
-    # -----------------------------
-    # Ensure transaction exists
-    # -----------------------------
     ps_transaction = PaystackTransaction.objects.filter(
         paystack_reference=reference,
-        invoice=invoice
-    ).first()
+        invoice_id=invoice_id,
+    ).select_related("school", "invoice").first()
 
     if not ps_transaction:
-        messages.warning(
-            request,
-            "Payment is being processed. Your dashboard will update shortly."
-        )
-        return redirect("finance:student_dashboard")
+        return render(request, "finance/payment_callback_result.html", {
+            "success": False,
+            "title": "Payment processing",
+            "message": "We could not locate this transaction. Please check your payment history or contact your school.",
+        })
 
-    # -----------------------------
-    # Verify with Paystack
-    # -----------------------------
+    school = ps_transaction.school
+
     try:
         response = requests.get(
             f"https://api.paystack.co/transaction/verify/{reference}",
-            headers={"Authorization": f"Bearer {school.paystack_secret_key}"},
-            timeout=30
+            headers={
+                "Authorization": f"Bearer {school.paystack_secret_key}",
+            },
+            timeout=30,
         )
+
         data = response.json()
-    except Exception:
-        messages.warning(
-            request,
-            "Payment verification is pending. Your dashboard will update shortly."
-        )
-        return redirect("finance:student_dashboard")
 
-    # -----------------------------
-    # Check response status
-    # -----------------------------
-    status = data.get("data", {}).get("status")
-    if not data.get("status") or status != "success":
-        messages.warning(
-            request,
-            "Payment is still pending or unsuccessful."
-        )
-        return redirect("finance:student_dashboard")
+    except requests.RequestException:
+        return render(request, "finance/payment_callback_result.html", {
+            "success": False,
+            "title": "Verification pending",
+            "message": "Your payment verification is temporarily unavailable. Please check your payment history shortly.",
+        })
 
-    # -----------------------------
-    # Optional amount sanity check
-    # -----------------------------
-    amount_paid = Decimal(data["data"].get("amount", 0)) / 100
-    if amount_paid <= 0:
-        messages.warning(
-            request,
-            "Payment received but amount is invalid. Please contact support."
-        )
-        return redirect("finance:student_dashboard")
+    paystack_data = data.get("data") or {}
 
-    # -----------------------------
-    # Success message only
-    # -----------------------------
-    messages.success(
-        request,
-        f"Payment of ₦{amount_paid:,.2f} was successful. "
-        "Your dashboard will update shortly."
+    if not data.get("status") or paystack_data.get("status") != "success":
+        return render(request, "finance/payment_callback_result.html", {
+            "success": False,
+            "title": "Payment not confirmed",
+            "message": "Paystack has not confirmed this payment as successful.",
+        })
+
+    # Verify the amount against the original transaction.
+    expected_amount = Decimal(
+        str(
+            ps_transaction.metadata.get(
+                "gross_amount",
+                ps_transaction.amount
+            )
+        )
     )
 
-    return redirect("finance:student_dashboard")
+    actual_amount = Decimal(
+        str(paystack_data.get("amount", 0))
+    ) / Decimal("100")
+
+    if (
+        paystack_data.get("reference") != reference
+        or paystack_data.get("currency") != "NGN"
+        or actual_amount != expected_amount
+    ):
+        return render(request, "finance/payment_callback_result.html", {
+            "success": False,
+            "title": "Payment verification failed",
+            "message": "The payment details could not be matched with the original transaction.",
+        })
+
+    return render(request, "finance/payment_callback_result.html", {
+        "success": True,
+        "title": "Payment successful",
+        "message": (
+            f"Your payment of ₦{actual_amount:,.2f} was successful. "
+            "Your school payment records will update shortly."
+        ),
+    })
 
 
 
@@ -3148,65 +3152,63 @@ def verify_sms_paystack_reference(reference):
 
 
 
-@login_required
 def sms_wallet_funding_callback(request):
 
-    reference = request.GET.get("reference")
+    reference = request.GET.get("reference") or request.GET.get("trxref")
 
     if not reference:
-        messages.error(request, "Payment reference is missing. Please check your wallet transaction history.")
-        return redirect("finance:sms_wallet_dashboard")
+        return render(request, "finance/payment_callback_result.html", {
+            "success": False,
+            "title": "Payment reference missing",
+            "message": "We could not identify your SMS wallet payment.",
+        })
 
-    school = getattr(request.user, "school", None)
-
+    # Find the funding record without depending on a login session.
     funding = SMSWalletFunding.objects.filter(
-        reference=reference,
-        school=school
-    ).first()
+        reference=reference
+    ).select_related("school").first()
 
     if not funding:
-        messages.error(request, "We could not find this SMS wallet funding transaction.")
-        return redirect("finance:sms_wallet_dashboard")
+        return render(request, "finance/payment_callback_result.html", {
+            "success": False,
+            "title": "Transaction not found",
+            "message": "We could not locate this SMS wallet funding transaction.",
+        })
+
+    school = funding.school
 
     try:
         paystack_data = verify_sms_paystack_reference(reference)
 
         if not paystack_data:
-            messages.error(
-                request,
-                "We could not verify your payment. Please contact support if your account was debited."
-            )
-            return redirect("finance:sms_wallet_dashboard")
+            raise ValueError("Paystack could not verify this transaction.")
 
         if not credit_sms_wallet_after_verified_payment(
             funding,
             paystack_data
         ):
-            messages.error(
-                request,
-                "Payment verification was unsuccessful. Please contact support if your account was debited."
-            )
-            return redirect("finance:sms_wallet_dashboard")
+            raise ValueError("Payment details did not match the funding record.")
 
-        # Retrieve the latest wallet balance.
         wallet = SMSWallet.objects.get(school=school)
 
-        amount = f"₦{funding.amount:,.2f}"
-        balance = f"₦{wallet.balance:,.2f}"
+        return render(request, "finance/payment_callback_result.html", {
+            "success": True,
+            "title": "SMS wallet funded successfully",
+            "message": (
+                f"₦{funding.amount:,.2f} has been added to your SMS wallet. "
+                f"Your new balance is ₦{wallet.balance:,.2f}."
+            ),
+        })
 
-        messages.success(
-            request,
-            f"Payment successful! {amount} has been added to your SMS wallet. Your new wallet balance is {balance}."
-        )
-
-        return redirect("finance:sms_wallet_dashboard")
-
-    except requests.RequestException:
-        messages.warning(
-            request,
-            "Your payment verification is temporarily unavailable. Please refresh your SMS wallet shortly. Do not make another payment until the transaction status is confirmed."
-        )
-        return redirect("finance:sms_wallet_dashboard")
+    except (requests.RequestException, ValueError):
+        return render(request, "finance/payment_callback_result.html", {
+            "success": False,
+            "title": "Verification pending",
+            "message": (
+                "We could not confirm your payment at this time. "
+                "Please check your wallet transaction history before attempting another payment."
+            ),
+        })
 
 
 @csrf_exempt
