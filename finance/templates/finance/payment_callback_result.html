@@ -60,44 +60,17 @@
             {{ message }}
         </p>
 
-        <a href="/login/"
-           id="tc-payment-return-login"
-           class="inline-block mt-7 px-6 py-3 rounded-xl bg-blue-600 text-white font-semibold hover:bg-blue-700 transition">
-            Return to Login
-        </a>
+        <p class="text-sm text-gray-400 mt-8">
+            Use the Back button to return to the previous page.
+        </p>
 
-        <p class="text-xs text-gray-400 mt-8">
+        <p class="text-xs text-gray-400 mt-3">
             TECHCENTER School Portal
         </p>
 
     </div>
 
 </main>
-
-<script>
-(function () {
-    const root = document.documentElement;
-    const returnButton = document.getElementById(
-        'tc-payment-return-login'
-    );
-
-    if (!returnButton) return;
-
-    const websiteLogin = '/login/';
-
-    // Android app: return to its internal login page.
-    // Website: remain on the normal website login URL.
-    if (root.classList.contains('techcenter-android-app')) {
-        returnButton.href = websiteLogin;
-        returnButton.addEventListener('click', function (event) {
-            event.preventDefault();
-            window.location.replace(websiteLogin);
-        });
-    } else {
-        returnButton.href = websiteLogin;
-    }
-})();
-</script>
 
 </body>
 </html>
