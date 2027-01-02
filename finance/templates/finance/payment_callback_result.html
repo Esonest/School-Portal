@@ -1,43 +1,103 @@
 
-{% extends "accounts/base.html" %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-{% block title %}Payment Result{% endblock %}
+    <title>Payment Result </title>
 
-{% block content %}
-<div class="min-h-screen flex items-center justify-center px-4 py-10 bg-slate-50">
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <style>
+        html,
+        body {
+            min-height: 100%;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            background: #f8fafc;
+            font-family: Arial, Helvetica, sans-serif;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+    </style>
+</head>
+
+<body>
+
+<main class="min-h-screen flex items-center justify-center px-4 py-10 bg-slate-50">
+
     <div class="w-full max-w-md bg-white rounded-2xl shadow-lg p-7 text-center">
 
         {% if success %}
+
             <div class="mx-auto mb-5 w-16 h-16 rounded-full bg-green-100 flex items-center justify-center">
                 <span class="text-3xl text-green-600">✓</span>
             </div>
+
             <h1 class="text-2xl font-bold text-green-700">
                 {{ title }}
             </h1>
+
         {% else %}
+
             <div class="mx-auto mb-5 w-16 h-16 rounded-full bg-amber-100 flex items-center justify-center">
                 <span class="text-3xl text-amber-600">!</span>
             </div>
+
             <h1 class="text-2xl font-bold text-amber-700">
                 {{ title }}
             </h1>
+
         {% endif %}
 
         <p class="text-gray-600 mt-4 leading-relaxed">
             {{ message }}
         </p>
 
-<a href="/login/"
-   id="tc-payment-return-login"
-   class="inline-block mt-7 px-6 py-3 rounded-xl bg-blue-600 text-white font-semibold hover:bg-blue-700">
-    Return to Login
-</a>
+        <a href="/login/"
+           id="tc-payment-return-login"
+           class="inline-block mt-7 px-6 py-3 rounded-xl bg-blue-600 text-white font-semibold hover:bg-blue-700 transition">
+            Return to Login
+        </a>
 
-<style>
-    html.techcenter-android-app #tc-payment-return-login {
-        display: none !important;
-    }
-</style>
+        <p class="text-xs text-gray-400 mt-8">
+            TECHCENTER School Portal
+        </p>
+
     </div>
-</div>
-{% endblock %}
+
+</main>
+
+<script>
+(function () {
+    const root = document.documentElement;
+    const returnButton = document.getElementById(
+        'tc-payment-return-login'
+    );
+
+    if (!returnButton) return;
+
+    const websiteLogin = '/login/';
+
+    // Android app: return to its internal login page.
+    // Website: remain on the normal website login URL.
+    if (root.classList.contains('techcenter-android-app')) {
+        returnButton.href = websiteLogin;
+        returnButton.addEventListener('click', function (event) {
+            event.preventDefault();
+            window.location.replace(websiteLogin);
+        });
+    } else {
+        returnButton.href = websiteLogin;
+    }
+})();
+</script>
+
+</body>
+</html>
